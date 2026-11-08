@@ -5,6 +5,7 @@ import PageHeader from '../components/ui/PageHeader'
 import TablePagination from '../components/ui/TablePagination'
 import DocumentsTable from '../components/documents/DocumentsTable'
 import DocumentThumbnail from '../components/documents/DocumentThumbnail'
+import VendorFilter from '../components/documents/VendorFilter'
 import { getDocumentsByStates } from '../api/documents'
 import { getInvoicesByStates } from '../api/invoices'
 import { getReviewTasks } from '../api/reviewTasks'
@@ -79,6 +80,7 @@ function ServerWorkspace({ kind }) {
       page: 1,
       page_size: ['documents', 'invoices', 'approvals'].includes(kind) ? 8 : 10,
       selected_states: [],
+      selected_vendors: [],
       status: review ? 'PENDING' : '',
     }
     if (!persistQuery) return defaults
@@ -103,6 +105,14 @@ function ServerWorkspace({ kind }) {
           ? saved.selected_states.filter((state) => states.includes(state))
           : [],
         q: typeof saved.q === 'string' ? saved.q : '',
+        selected_vendors: Array.isArray(saved.selected_vendors)
+          ? saved.selected_vendors.filter(
+              (vendor) =>
+                vendor &&
+                Number.isInteger(vendor.id) &&
+                typeof vendor.name === 'string',
+            )
+          : [],
         date_from: typeof saved.date_from === 'string' ? saved.date_from : '',
         date_to: typeof saved.date_to === 'string' ? saved.date_to : '',
       }
@@ -154,6 +164,7 @@ function ServerWorkspace({ kind }) {
       operation = getReviewTasks(
         {
           status: query.status,
+          vendor_ids: query.selected_vendors.map((vendor) => vendor.id),
           q: query.q,
           date_from: query.date_from,
           date_to: query.date_to,
@@ -165,6 +176,7 @@ function ServerWorkspace({ kind }) {
     } else if (kind === 'invoices') {
       operation = getInvoicesByStates(
         {
+          vendor_ids: query.selected_vendors.map((vendor) => vendor.id),
           page: query.page,
           page_size: query.page_size,
           q: query.q,
@@ -177,7 +189,9 @@ function ServerWorkspace({ kind }) {
     } else {
       operation = getDocumentsByStates(
         Object.fromEntries(
-          Object.entries(query).filter(([key]) => key !== 'selected_states'),
+          Object.entries(query).filter(
+            ([key]) => !['selected_states', 'selected_vendors'].includes(key),
+          ),
         ),
         query.selected_states.length
           ? query.selected_states
@@ -277,6 +291,90 @@ function ServerWorkspace({ kind }) {
       page: 1,
     }))
   }
+  /** Applies supplier selection while retaining submitted dates, search and state filters. */
+  function changeVendors(selectedVendors) {
+    console.info('[Workspace] Applying supplier filter', {
+      count: selectedVendors.length,
+    })
+    setQuery((current) => ({
+      ...current,
+      selected_vendors: selectedVendors,
+      page: 1,
+    }))
+  }
+  /** Removes one applied supplier or document state and reloads the first matching page. */
+  function removeFilter(event) {
+    const { vendorId, state } = event.currentTarget.dataset
+    console.info('[Workspace] Removing applied filter', { vendorId, state })
+    setQuery((current) => ({
+      ...current,
+      selected_vendors:
+        vendorId === undefined
+          ? current.selected_vendors
+          : current.selected_vendors.filter(
+              (vendor) => String(vendor.id) !== vendorId,
+            ),
+      selected_states:
+        state === undefined
+          ? current.selected_states
+          : current.selected_states.filter((value) => value !== state),
+      page: 1,
+    }))
+  }
+  /** Clears supplier and document state filters, preserving the submitted keyword and dates. */
+  function clearListFilters() {
+    console.info('[Workspace] Clearing supplier and state filters')
+    setQuery((current) => ({
+      ...current,
+      selected_vendors: [],
+      selected_states: [],
+      page: 1,
+    }))
+  }
+  const vendorFilter = (review || kind === 'invoices') && (
+    <VendorFilter selected={query.selected_vendors} onChange={changeVendors} />
+  )
+  const filterChips = ['documents', 'errors', 'invoices', 'approvals'].includes(
+    kind,
+  ) &&
+    (query.selected_vendors.length > 0 || query.selected_states.length > 0) && (
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-slate-500">Đang lọc:</span>
+        {query.selected_vendors.map((vendor) => (
+          <button
+            key={vendor.id}
+            type="button"
+            data-vendor-id={vendor.id}
+            onClick={removeFilter}
+            aria-label={'Bỏ lọc nhà cung cấp ' + vendor.name}
+            className="inline-flex items-center gap-2 rounded-full border border-brand bg-emerald-50 px-3 py-1 text-brand"
+          >
+            {vendor.name}
+            <span aria-hidden="true">×</span>
+          </button>
+        ))}
+        {query.selected_states.map((state) => (
+          <button
+            key={state}
+            type="button"
+            data-state={state}
+            onClick={removeFilter}
+            aria-label={'Bỏ lọc trạng thái ' + documentStates[state]}
+            className="inline-flex items-center gap-2 rounded-full border border-brand bg-emerald-50 px-3 py-1 text-brand"
+          >
+            {documentStates[state]}
+            <span aria-hidden="true">×</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={clearListFilters}
+          className="font-semibold text-brand hover:underline"
+        >
+          Xóa lọc
+        </button>
+      </div>
+    )
   /** Opens the review document from a queue row while preserving its links and action buttons. */
   function openReviewRow(event) {
     if (event.target.closest('a, button')) return
@@ -374,6 +472,7 @@ function ServerWorkspace({ kind }) {
       {review ? (
         <section className="min-w-0 rounded-md border border-slate-200 bg-white p-5">
           <h2 className="mb-4 text-sm font-semibold">{titles[kind]}</h2>
+          {filterChips}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] table-fixed text-left text-xs">
               <colgroup>
@@ -386,7 +485,7 @@ function ServerWorkspace({ kind }) {
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
                   <th className="p-3">Tài liệu</th>
-                  <th className="p-3">Nhà cung cấp</th>
+                  <th className="p-3">{vendorFilter}</th>
                   <th className="p-3">Lý do</th>
                   <th className="p-3">Thời gian</th>
                   <th className="p-3">Thao tác</th>
@@ -497,6 +596,8 @@ function ServerWorkspace({ kind }) {
           }
           title={titles[kind]}
           invoices={kind === 'invoices'}
+          vendorFilter={vendorFilter}
+          filterChips={filterChips}
           allowSelection={['documents', 'errors', 'invoices'].includes(kind)}
           loading={loading}
           footer={pagination}

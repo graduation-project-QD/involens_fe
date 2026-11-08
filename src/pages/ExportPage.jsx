@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Button from '../components/ui/Button'
 import PageHeader from '../components/ui/PageHeader'
-import { exportExcel, previewExport } from '../api/exportJobs'
+import VendorFilter from '../components/documents/VendorFilter'
+import { exportCsv, exportExcel, previewExport } from '../api/exportJobs'
 
 const datePresets = [
   { value: 'all', label: 'Tất cả' },
@@ -45,20 +46,23 @@ function getPresetDates(preset) {
   return dates
 }
 
-/** Previews invoice filters and downloads Excel only when the matching preview contains invoices. */
+/** Previews supplier, date and status filters and downloads Excel or CSV when matching invoices exist. */
 export default function ExportPage() {
   console.debug('[Export] Rendering preview form')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
-  const [exporting, setExporting] = useState(false)
+  const [exportFormat, setExportFormat] = useState(null)
+  const exporting = exportFormat !== null
   const [exportError, setExportError] = useState('')
   const [datePreset, setDatePreset] = useState('all')
+  const [selectedVendors, setSelectedVendors] = useState([])
   const exportControllerRef = useRef(null)
   const [filters, setFilters] = useState({
     dateFrom: '',
     dateTo: '',
     status: 'ALL',
+    vendorIds: [],
   })
   /** Applies export criteria and clears stale preview and download messages before loading matching invoices. */
   function updateFilters(changes) {
@@ -82,6 +86,12 @@ export default function ExportPage() {
     console.info('[Export] Selecting date shortcut', { preset })
     setDatePreset(preset)
     updateFilters(getPresetDates(preset))
+  }
+  /** Applies supplier IDs to the preview and subsequent downloads, retaining names for the filter menu. */
+  function handleVendorChange(vendors) {
+    console.info('[Export] Applying supplier filter', { count: vendors.length })
+    setSelectedVendors(vendors)
+    updateFilters({ vendorIds: vendors.map((vendor) => vendor.id) })
   }
   /** Previews valid filters and ignores obsolete responses when criteria change or the page closes. */
   useEffect(() => {
@@ -125,13 +135,14 @@ export default function ExportPage() {
   useEffect(() => {
     console.debug('[Export] Registering export cancellation on page exit')
     return () => {
-      console.debug('[Export] Cancelling any unfinished Excel export')
+      console.debug('[Export] Cancelling any unfinished invoice export')
       exportControllerRef.current?.abort()
     }
   }, [])
-  /** Downloads the exact previewed invoice selection and releases temporary browser download resources. */
-  async function handleExport() {
-    console.info('[Export] Starting Excel download')
+  /** Downloads the selected format for the exact previewed invoices and releases browser download resources. */
+  async function handleExport(event) {
+    const format = event.currentTarget.value
+    console.info('[Export] Starting invoice download', { format })
     if (
       exportControllerRef.current ||
       busy ||
@@ -145,10 +156,11 @@ export default function ExportPage() {
     }
     const controller = new AbortController()
     exportControllerRef.current = controller
-    setExporting(true)
+    setExportFormat(format)
     setExportError('')
     try {
-      const { blob, filename } = await exportExcel(
+      const exportOperation = format === 'csv' ? exportCsv : exportExcel
+      const { blob, filename } = await exportOperation(
         result.query,
         controller.signal,
       )
@@ -160,21 +172,22 @@ export default function ExportPage() {
         link.download = filename
         document.body.appendChild(link)
         link.click()
-        console.info('[Export] Excel download started', { filename })
+        console.info('[Export] Invoice download started', { format, filename })
       } finally {
         link.remove()
         URL.revokeObjectURL(objectUrl)
       }
     } catch (failure) {
       if (!controller.signal.aborted) {
-        console.error('[Export] Excel download failed', {
+        console.error('[Export] Invoice download failed', {
+          format,
           message: failure.message,
         })
         setExportError(failure.message)
       }
     } finally {
       exportControllerRef.current = null
-      if (!controller.signal.aborted) setExporting(false)
+      if (!controller.signal.aborted) setExportFormat(null)
     }
   }
   const fieldClass =
@@ -182,12 +195,20 @@ export default function ExportPage() {
   return (
     <>
       <PageHeader
-        title="Xuất Excel"
+        title="Xuất Excel / CSV"
         description="Thống kê hóa đơn phù hợp trước khi xuất"
       />
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200/70 bg-white p-5 sm:p-6">
           <h2 className="text-xl font-bold">Bộ lọc</h2>
+          <fieldset disabled={exporting}>
+            <legend className="mb-2 text-xs font-medium">Nhà cung cấp</legend>
+            <VendorFilter
+              key={exporting ? 'exporting' : 'ready'}
+              selected={selectedVendors}
+              onChange={handleVendorChange}
+            />
+          </fieldset>
           <fieldset disabled={exporting}>
             <legend className="mb-3 text-xs font-medium">
               Khoảng thời gian
@@ -250,10 +271,19 @@ export default function ExportPage() {
           </label>
           <Button
             onClick={handleExport}
+            value="excel"
             disabled={exporting || busy || !(result?.data.total_invoices > 0)}
             className="w-full"
           >
-            {exporting ? 'Đang xuất Excel...' : 'Xuất Excel'}
+            {exportFormat === 'excel' ? 'Đang xuất Excel...' : 'Xuất Excel'}
+          </Button>
+          <Button
+            onClick={handleExport}
+            value="csv"
+            disabled={exporting || busy || !(result?.data.total_invoices > 0)}
+            className="w-full"
+          >
+            {exportFormat === 'csv' ? 'Đang xuất CSV...' : 'Xuất CSV'}
           </Button>
           {exportError && (
             <p role="alert" className="text-xs text-red-600">
@@ -324,7 +354,7 @@ export default function ExportPage() {
                   id="export-preview-note"
                   className="mt-2 text-xs leading-5 text-slate-500"
                 >
-                  Danh sách chỉ hiển thị các thông tin xem trước. File Excel
+                  Danh sách chỉ hiển thị các thông tin xem trước. File Excel/CSV
                   xuất ra sẽ có thêm các trường dữ liệu.
                 </p>
                 {result.data.items?.length > 0 ? (
@@ -338,10 +368,7 @@ export default function ExportPage() {
                     <table className="w-full min-w-[700px] table-fixed text-left text-xs">
                       <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 uppercase">
                         <tr className="h-10">
-                          <th
-                            scope="col"
-                            className="w-[48%] px-3 font-bold"
-                          >
+                          <th scope="col" className="w-[48%] px-3 font-bold">
                             Nhà cung cấp
                           </th>
                           <th
@@ -366,10 +393,7 @@ export default function ExportPage() {
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-sm font-normal text-[#202735]">
                         {result.data.items.map((invoice, index) => (
-                          <tr
-                            key={index}
-                            className="h-14 hover:bg-slate-50"
-                          >
+                          <tr key={index} className="h-14 hover:bg-slate-50">
                             <td className="px-3">
                               <span
                                 className="block truncate"
@@ -378,13 +402,27 @@ export default function ExportPage() {
                                 {invoice.seller_name}
                               </span>
                             </td>
-                            <td title={invoice.invoice_date?.split('-').reverse().join('/') ?? '—'} className="truncate px-3 text-center tabular-nums">
+                            <td
+                              title={
+                                invoice.invoice_date
+                                  ?.split('-')
+                                  .reverse()
+                                  .join('/') ?? '—'
+                              }
+                              className="truncate px-3 text-center tabular-nums"
+                            >
                               {invoice.invoice_date
                                 ?.split('-')
                                 .reverse()
                                 .join('/')}
                             </td>
-                            <td title={invoice.total_amount?.toLocaleString('vi-VN') ?? '—'} className="truncate px-3 text-right tabular-nums">
+                            <td
+                              title={
+                                invoice.total_amount?.toLocaleString('vi-VN') ??
+                                '—'
+                              }
+                              className="truncate px-3 text-right tabular-nums"
+                            >
                               {invoice.total_amount?.toLocaleString('vi-VN') ??
                                 '—'}
                             </td>

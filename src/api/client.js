@@ -6,7 +6,8 @@ let refreshOperation = null
 let sessionRevision = 0
 
 const apiErrorMessages = {
-  AUTH_INVALID_CREDENTIALS: 'Thông tin xác thực không hợp lệ. Vui lòng kiểm tra và thử lại.',
+  AUTH_INVALID_CREDENTIALS:
+    'Thông tin xác thực không hợp lệ. Vui lòng kiểm tra và thử lại.',
   AUTH_ACCOUNT_LOCKED: 'Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.',
   ACCESS_DENIED: 'Bạn không có quyền thực hiện thao tác này.',
   VALIDATION_ERROR: 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại.',
@@ -17,7 +18,8 @@ const apiErrorMessages = {
   DUPLICATE_FILE: 'Tài liệu này đã được tải lên trước đó.',
   EMPTY_FILE: 'Tệp đã chọn không có nội dung.',
   FILE_TOO_LARGE: 'Dung lượng tệp vượt quá giới hạn cho phép.',
-  UPLOAD_REQUEST_TOO_LARGE: 'Tổng dung lượng các file vượt quá giới hạn cho phép. Vui lòng giảm số lượng file và thử lại.',
+  UPLOAD_REQUEST_TOO_LARGE:
+    'Tổng dung lượng các file vượt quá giới hạn cho phép. Vui lòng giảm số lượng file và thử lại.',
   UNSUPPORTED_FORMAT: 'Định dạng tệp không được hỗ trợ.',
 }
 
@@ -27,11 +29,14 @@ function getApiErrorMessage(code, httpStatus, path) {
   if (path === '/auth/login' && code === 'AUTH_INVALID_CREDENTIALS')
     return 'Email hoặc mật khẩu không đúng.'
   if (Object.hasOwn(apiErrorMessages, code)) return apiErrorMessages[code]
-  if (httpStatus === 400) return 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại.'
-  if (httpStatus === 401) return 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.'
+  if (httpStatus === 400)
+    return 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại.'
+  if (httpStatus === 401)
+    return 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.'
   if (httpStatus === 403) return 'Bạn không có quyền thực hiện thao tác này.'
   if (httpStatus === 404) return 'Không tìm thấy dữ liệu được yêu cầu.'
-  if (httpStatus === 429) return 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.'
+  if (httpStatus === 429)
+    return 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.'
   if (httpStatus >= 500) return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'
   return 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.'
 }
@@ -143,8 +148,11 @@ export async function request(
   console.info('[API] Starting operation', { method, path })
   const url = new URL(apiBaseUrl.replace(/\/$/, '') + path)
   for (const [key, value] of Object.entries(query || {})) {
-    if (value !== '' && value !== undefined && value !== null)
-      url.searchParams.set(key, value)
+    const values = Array.isArray(value) ? value : [value]
+    for (const item of values) {
+      if (item !== '' && item !== undefined && item !== null)
+        url.searchParams.append(key, item)
+    }
   }
   const headers = {
     Accept: responseType === 'blob' ? '*/*' : 'application/json',

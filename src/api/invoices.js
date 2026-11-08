@@ -6,7 +6,13 @@ export function getInvoices(query, signal) {
     page: query.page,
     state: query.current_state,
   })
-  return request('/invoices', { query, signal })
+  const { q = '', vendor_ids = [], ...params } = query
+  return request('/invoices', {
+    method: 'POST',
+    query: params,
+    body: { q, vendor_ids },
+    signal,
+  })
 }
 
 /** Loads enough invoices in one state to build the requested page across multiple states. */

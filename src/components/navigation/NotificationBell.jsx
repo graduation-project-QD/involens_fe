@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   Bell,
-  CheckCheck,
   CircleAlert,
   CircleCheck,
   Clock3,
@@ -16,19 +15,19 @@ import { useNotifications } from '../../context/DocumentStatusContext'
 
 const groupPresentation = {
   SUCCESS: {
-    label: 'Xử lý thành công',
+    label: 'Trích xuất thành công',
     icon: CircleCheck,
     color: 'text-emerald-500',
     path: '/documents',
   },
   REVIEW_REQUIRED: {
-    label: 'Xử lý xong, chờ duyệt',
+    label: 'Hóa đơn cần kiểm tra',
     icon: Clock3,
     color: 'text-amber-500',
     path: '/approvals',
   },
   FAILURE: {
-    label: 'Xử lý hoặc tải lên thất bại',
+    label: 'Lỗi xử lý hoặc tải file',
     icon: CircleAlert,
     color: 'text-red-500',
     path: '/errors',
@@ -242,9 +241,9 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
               type="button"
               disabled={busy || unreadCount === 0}
               onClick={() => readGroups()}
-              className="flex items-center gap-1 text-[11px] text-slate-300 hover:text-white disabled:opacity-40"
+              className="text-[11px] font-semibold text-[#00dcaa] disabled:opacity-40"
             >
-              <CheckCheck size={14} aria-hidden="true" /> Đã đọc toàn bộ
+              Đánh dấu đã đọc
             </button>
             <button
               type="button"
@@ -285,7 +284,7 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
                   type="button"
                   disabled={busy || loading}
                   onClick={() => readGroups(item)}
-                  className={`flex w-full items-start gap-3 border-b border-white/10 px-4 py-3 text-left hover:bg-white/5 disabled:cursor-wait ${item.read ? 'opacity-60' : ''}`}
+                  className={`flex w-full items-start gap-3 border-b border-white/10 px-4 py-3 text-left disabled:cursor-wait ${item.read ? 'opacity-60 hover:bg-white/5' : 'bg-white/10 hover:bg-white/15'}`}
                 >
                   <Icon
                     size={20}
@@ -299,10 +298,7 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
                     </span>
                   </span>
                   {!item.read && (
-                    <span
-                      aria-label="Chưa đọc"
-                      className="mt-2 size-2 shrink-0 rounded-full bg-red-500"
-                    />
+                    <span className="sr-only">Chưa đọc</span>
                   )}
                 </button>
               )
@@ -312,7 +308,7 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
                 type="button"
                 disabled={loading || busy}
                 onClick={showMore}
-                className="w-full px-4 py-3 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-50"
+                className="w-full px-4 py-3 text-xs font-semibold text-[#00dcaa] hover:bg-white/5 disabled:opacity-50"
               >
                 Xem thêm
               </button>

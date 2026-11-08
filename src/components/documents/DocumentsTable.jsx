@@ -182,6 +182,8 @@ export default function DocumentsTable({
   title = 'Tài liệu gần đây',
   invoices = false,
   statusFilter = null,
+  vendorFilter = null,
+  filterChips = null,
   loading = false,
   onDeleted,
   allowRetry = false,
@@ -604,6 +606,7 @@ export default function DocumentsTable({
           </button>
         </div>
       )}
+      {filterChips}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[850px] table-fixed text-left text-xs">
           <colgroup>
@@ -641,13 +644,18 @@ export default function DocumentsTable({
                 </th>
               )}
               <th className="p-3">Tên tài liệu</th>
-              {invoices && <th className="p-3">Nhà cung cấp</th>}
+              {invoices && (
+                <th className="p-3">{vendorFilter || 'Nhà cung cấp'}</th>
+              )}
               <th className="p-3">Người tải lên</th>
               <th className="p-3">Thời gian tải lên</th>
               <th className="p-3">
                 <div className="flex items-center gap-2">
-                  <span>Trạng thái</span>
-                  {statusFilter && <TableStatusFilter {...statusFilter} />}
+                  {statusFilter ? (
+                    <TableStatusFilter {...statusFilter} />
+                  ) : (
+                    <span>Trạng thái</span>
+                  )}
                 </div>
               </th>
               <th className="p-3">Thao tác</th>
