@@ -114,16 +114,34 @@ export function AuthProvider({ children }) {
       await logout()
       console.info('[Auth] Server logout completed')
     } catch (failure) {
-      console.warn('[Auth] Server logout failed', { httpStatus: failure.httpStatus })
+      console.warn('[Auth] Server logout failed', {
+        httpStatus: failure.httpStatus,
+      })
     } finally {
       clearSession()
       setError('')
       console.info('[Auth] Local logout completed')
     }
   }
+  /** Clears the revoked local identity after recovery without requesting authenticated logout. */
+  function completePasswordRecovery() {
+    console.info(
+      '[Auth] Completing password recovery and clearing local identity',
+    )
+    clearSession()
+    setError('')
+  }
   return (
     <AuthContext.Provider
-      value={{ user: session?.user, loading, error, signIn, signUp, signOut }}
+      value={{
+        user: session?.user,
+        loading,
+        error,
+        signIn,
+        signUp,
+        signOut,
+        completePasswordRecovery,
+      }}
     >
       {children}
     </AuthContext.Provider>

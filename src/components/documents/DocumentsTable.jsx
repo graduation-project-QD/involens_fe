@@ -29,9 +29,10 @@ const statusColors = {
   PENDING_FAILURE: { text: 'text-orange-600', selected: 'bg-orange-50' },
 }
 
-/** Presents multi-state filtering without closing the menu when document results reload. */
+/** Stages document status selections until the user applies the filter. */
 function TableStatusFilter({ options, selected, allLabel, onChange }) {
   const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState([])
   const [position, setPosition] = useState({ top: 0, left: 0 })
   const triggerRef = useRef(null)
   const menuRef = useRef(null)
@@ -44,6 +45,7 @@ function TableStatusFilter({ options, selected, allLabel, onChange }) {
 
   /** Positions the menu outside the table's scroll container, keeping it within the viewport. */
   function positionMenu() {
+    console.debug('[DocumentsTable] Positioning status menu')
     const bounds = triggerRef.current.getBoundingClientRect()
     const width = Math.min(224, window.innerWidth - 24)
     setPosition({
@@ -52,50 +54,68 @@ function TableStatusFilter({ options, selected, allLabel, onChange }) {
     })
   }
 
-  /** Toggles the state menu from its filter trigger. */
+  /** Opens a fresh status draft or closes the menu without applying changes. */
   function toggleMenu() {
     console.debug('[DocumentsTable] Toggling status menu', { open: !open })
+    if (!open) {
+      setDraft(allSelected ? options.map((option) => option.value) : selected)
+    }
     positionMenu()
     setOpen(!open)
   }
 
-  /** Applies one checkbox selection immediately while keeping the menu open; no selections means all. */
+  /** Changes the draft status selection without refreshing document results. */
   function selectState(event) {
     const value = event.currentTarget.value
-    const activeStates = allSelected
-      ? options.map((option) => option.value)
-      : selected
     const next =
       value === ''
-        ? []
-        : activeStates.includes(value)
-          ? activeStates.filter((state) => state !== value)
-          : [...activeStates, value]
-    console.info('[DocumentsTable] Updating selected statuses', {
+        ? options.map((option) => option.value)
+        : draft.includes(value)
+          ? draft.filter((state) => state !== value)
+          : [...draft, value]
+    console.debug('[DocumentsTable] Updating status draft', {
       selected: next,
     })
-    onChange(next.length === options.length ? [] : next)
+    setDraft(next)
   }
 
-  /** Keeps the menu aligned during scrolling and closes it only on an outside pointer action. */
+  /** Clears draft statuses without changing the applied document filter. */
+  function clearDraft() {
+    console.debug('[DocumentsTable] Clearing status draft')
+    setDraft([])
+  }
+
+  /** Applies the draft, treating all or no statuses as unfiltered, and closes the menu. */
+  function applyDraft() {
+    console.info('[DocumentsTable] Applying status filter', { selected: draft })
+    onChange(draft.length === options.length ? [] : draft)
+    setOpen(false)
+  }
+
+  /** Keeps the menu aligned and dismisses unapplied changes on outside clicks or Escape. */
   useEffect(() => {
     if (!open) return
     console.debug('[DocumentsTable] Observing open status menu')
-    /** Dismisses the filter menu when the user presses outside its menu and trigger. */
+    /** Discards the draft when the user leaves the menu or presses Escape. */
     function handleOutsidePointer(event) {
+      if (event.type === 'keydown' && event.key !== 'Escape') return
       if (
-        triggerRef.current?.contains(event.target) ||
-        menuRef.current?.contains(event.target)
+        event.type !== 'keydown' &&
+        (triggerRef.current?.contains(event.target) ||
+          menuRef.current?.contains(event.target))
       )
         return
-      console.debug('[DocumentsTable] Closing status menu from outside click')
+      console.debug('[DocumentsTable] Discarding status draft')
       setOpen(false)
+      if (event.type === 'keydown') triggerRef.current?.focus()
     }
     document.addEventListener('pointerdown', handleOutsidePointer)
+    document.addEventListener('keydown', handleOutsidePointer)
     window.addEventListener('resize', positionMenu)
     window.addEventListener('scroll', positionMenu, true)
     return () => {
       document.removeEventListener('pointerdown', handleOutsidePointer)
+      document.removeEventListener('keydown', handleOutsidePointer)
       window.removeEventListener('resize', positionMenu)
       window.removeEventListener('scroll', positionMenu, true)
     }
@@ -138,8 +158,8 @@ function TableStatusFilter({ options, selected, allLabel, onChange }) {
             {[{ value: '', label: allLabel }, ...options].map((option) => {
               const checked =
                 option.value === ''
-                  ? allSelected
-                  : allSelected || selected.includes(option.value)
+                  ? draft.length === options.length
+                  : draft.includes(option.value)
               const colors = statusColors[option.value] || {
                 text: 'text-brand',
                 selected: 'bg-emerald-50',
@@ -169,6 +189,22 @@ function TableStatusFilter({ options, selected, allLabel, onChange }) {
                 </button>
               )
             })}
+            <div className="sticky bottom-0 mt-1.5 flex items-center justify-between border-t border-slate-200 bg-white p-3">
+              <button
+                type="button"
+                onClick={clearDraft}
+                className="text-xs font-semibold text-brand"
+              >
+                Bỏ chọn
+              </button>
+              <button
+                type="button"
+                onClick={applyDraft}
+                className="rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:opacity-90"
+              >
+                Áp dụng
+              </button>
+            </div>
           </div>,
           document.body,
         )}

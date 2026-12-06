@@ -23,9 +23,28 @@ const apiErrorMessages = {
   UNSUPPORTED_FORMAT: 'Định dạng tệp không được hỗ trợ.',
 }
 
-/** Converts API failures into Vietnamese messages without exposing backend error text. */
-function getApiErrorMessage(code, httpStatus, path) {
+/** Localizes API failures, preserving backend validation details only for public password recovery. */
+function getApiErrorMessage(code, httpStatus, path, message) {
   console.debug('[API] Resolving user-facing error', { code, httpStatus, path })
+  if (['/auth/forgot-password', '/auth/reset-password'].includes(path)) {
+    if (
+      path === '/auth/reset-password' &&
+      message === 'New password must differ from the current password'
+    )
+      return 'Mật khẩu mới phải khác mật khẩu hiện tại.'
+    if (
+      code === 'VALIDATION_ERROR' &&
+      typeof message === 'string' &&
+      message.trim()
+    )
+      return message
+    if (code === 'PASSWORD_RECOVERY_INVALID_EMAIL')
+      return 'Email không đúng hoặc tài khoản không hoạt động.'
+    if (code === 'PASSWORD_RECOVERY_INVALID_OTP')
+      return 'OTP không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra mã hoặc yêu cầu mã mới.'
+    if (code === 'PASSWORD_RECOVERY_RESEND_TOO_SOON')
+      return 'Chưa đủ thời gian gửi lại OTP. Vui lòng chờ rồi thử lại.'
+  }
   if (path === '/auth/login' && code === 'AUTH_INVALID_CREDENTIALS')
     return 'Email hoặc mật khẩu không đúng.'
   if (Object.hasOwn(apiErrorMessages, code)) return apiErrorMessages[code]
@@ -250,7 +269,12 @@ export async function request(
       result?.status !== 0
     ) {
       const error = new Error(
-        getApiErrorMessage(result?.error?.code, response.status, path),
+        getApiErrorMessage(
+          result?.error?.code,
+          response.status,
+          path,
+          result?.error?.message,
+        ),
       )
       error.code = result?.error?.code
       error.httpStatus = response.status

@@ -1,8 +1,152 @@
 import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown } from 'lucide-react'
 import Button from '../components/ui/Button'
 import PageHeader from '../components/ui/PageHeader'
 import VendorFilter from '../components/documents/VendorFilter'
 import { exportCsv, exportExcel, previewExport } from '../api/exportJobs'
+
+const statusOptions = [
+  { value: 'ALL', label: 'Tất cả', dot: 'bg-slate-400' },
+  { value: 'APPROVED', label: 'Thành công', dot: 'bg-emerald-500' },
+  { value: 'PENDING_REVIEW', label: 'Chờ duyệt', dot: 'bg-amber-500' },
+]
+
+/** Lets users choose an export status with mouse or keyboard using the existing API values. */
+function ExportStatusSelect({ value, disabled, onChange }) {
+  console.debug('[Export] Rendering status picker', { value, disabled })
+  const [open, setOpen] = useState(false)
+  const pickerRef = useRef(null)
+  const triggerRef = useRef(null)
+  const menuRef = useRef(null)
+  const selected = statusOptions.find((option) => option.value === value)
+
+  /** Focuses the selected status and closes the menu when users click outside or start exporting. */
+  useEffect(() => {
+    if (!open) return
+    if (disabled) {
+      console.debug('[Export] Closing status picker during export')
+      setOpen(false)
+      return
+    }
+    console.debug('[Export] Opening status choices')
+    menuRef.current?.querySelector('[aria-selected="true"]')?.focus()
+    /** Closes status choices when the user interacts outside the picker. */
+    function dismiss(event) {
+      if (pickerRef.current?.contains(event.target)) return
+      console.debug('[Export] Closing status choices from outside click')
+      setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => {
+      console.debug('[Export] Removing status picker listener')
+      document.removeEventListener('pointerdown', dismiss)
+    }
+  }, [open, disabled])
+
+  /** Toggles status choices without applying a filter. */
+  function toggleMenu() {
+    console.debug('[Export] Toggling status choices', { open: !open })
+    setOpen(!open)
+  }
+
+  /** Opens status choices with the arrow keys from the filter button. */
+  function handleTriggerKeyDown(event) {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return
+    event.preventDefault()
+    console.debug('[Export] Opening status choices from keyboard')
+    setOpen(true)
+  }
+
+  /** Navigates status choices and dismisses the menu with Escape or Tab. */
+  function handleMenuKeyDown(event) {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') event.preventDefault()
+      console.debug('[Export] Dismissing status choices', { key: event.key })
+      setOpen(false)
+      triggerRef.current?.focus()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const options = Array.from(
+      menuRef.current.querySelectorAll('[role="option"]'),
+    )
+    const currentIndex = options.indexOf(document.activeElement)
+    let nextIndex
+    if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = options.length - 1
+    else
+      nextIndex =
+        (currentIndex + (event.key === 'ArrowDown' ? 1 : -1) + options.length) %
+        options.length
+    console.debug('[Export] Focusing status choice', { nextIndex })
+    options[nextIndex]?.focus()
+  }
+
+  /** Applies the selected export filter and returns focus to the closed picker. */
+  function selectStatus(event) {
+    const status = event.currentTarget.value
+    console.info('[Export] Selecting export status', { status })
+    setOpen(false)
+    triggerRef.current?.focus()
+    if (status !== value) onChange({ status })
+  }
+
+  return (
+    <div ref={pickerRef} className="relative text-xs">
+      <label htmlFor="export-status-trigger" className="font-medium">
+        Trạng thái
+      </label>
+      <button
+        ref={triggerRef}
+        id="export-status-trigger"
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open && !disabled}
+        aria-controls={open && !disabled ? 'export-status-menu' : undefined}
+        disabled={disabled}
+        onClick={toggleMenu}
+        onKeyDown={handleTriggerKeyDown}
+        className={'mt-2 flex h-11 w-full items-center justify-between gap-3 rounded-xl border bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 enabled:hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-50 ' + (open && !disabled ? 'border-brand ring-2 ring-brand/10' : 'border-slate-200')}
+      >
+        <span className="flex items-center gap-2.5">
+          <span aria-hidden="true" className={'size-2 shrink-0 rounded-full ' + selected.dot} />
+          {selected.label}
+        </span>
+        <ChevronDown size={16} aria-hidden="true" className={'text-slate-400 transition-transform ' + (open && !disabled ? 'rotate-180' : '')} />
+      </button>
+      {open && !disabled && (
+        <div
+          ref={menuRef}
+          id="export-status-menu"
+          role="listbox"
+          aria-label="Trạng thái"
+          onKeyDown={handleMenuKeyDown}
+          className="absolute left-0 top-full z-50 mt-2 w-full space-y-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg shadow-slate-200/60"
+        >
+          {statusOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={value === option.value}
+              tabIndex={-1}
+              value={option.value}
+              onClick={selectStatus}
+              className={'flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 ' + (value === option.value ? 'bg-emerald-50 font-semibold text-brand' : 'font-medium text-slate-600')}
+            >
+              <span className="flex items-center gap-2.5">
+                <span aria-hidden="true" className={'size-2 shrink-0 rounded-full ' + option.dot} />
+                {option.label}
+              </span>
+              {value === option.value && <Check size={16} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 const datePresets = [
   { value: 'all', label: 'Tất cả' },
@@ -255,20 +399,11 @@ export default function ExportPage() {
               className={fieldClass}
             />
           </label>
-          <label className="block text-xs">
-            Trạng thái
-            <select
-              name="status"
-              value={filters.status}
-              onChange={handleFilterChange}
-              disabled={exporting}
-              className={fieldClass}
-            >
-              <option value="ALL">Tất cả</option>
-              <option value="APPROVED">Đã duyệt</option>
-              <option value="PENDING_REVIEW">Chờ duyệt</option>
-            </select>
-          </label>
+          <ExportStatusSelect
+            value={filters.status}
+            disabled={exporting}
+            onChange={updateFilters}
+          />
           <Button
             onClick={handleExport}
             value="excel"

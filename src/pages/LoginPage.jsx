@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { Check, Eye, EyeOff, LoaderCircle, Search } from 'lucide-react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { requestRegistrationOtp } from '../api/auth'
+import { Check, Eye, EyeOff, LoaderCircle, Search, ShieldCheck } from 'lucide-react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Button from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
 import extractionIllustration from '../../Hóa đơn giấy → dữ liệu@1x.png'
@@ -17,6 +18,22 @@ function isRegistrationPasswordValid(password) {
   return valid
 }
 
+/** Selects the registration feedback for either public endpoint. */
+function registrationError(failure) {
+  console.warn('[Registration] Request failed', { code: failure.code, status: failure.httpStatus })
+  if (failure.httpStatus === 503) return 'Chưa gửi được email. Vui lòng thử lại.'
+  switch (failure.code) {
+    case 'EMAIL_ALREADY_EXISTS':
+      return 'Email đã được đăng ký.'
+    case 'PASSWORD_RECOVERY_RESEND_TOO_SOON':
+      return 'Vui lòng chờ đủ 60 giây kể từ lần gửi mã thành công gần nhất.'
+    case 'PASSWORD_RECOVERY_INVALID_OTP':
+      return 'Mã không hợp lệ hoặc đã hết hạn. Nếu đã nhập sai 5 lần, vui lòng xin mã mới.'
+    default:
+      return failure.message
+  }
+}
+
 /** Presents login and registration, validates public account details and displays backend failures. */
 export default function LoginPage() {
   console.debug('[Login] Rendering login form')
@@ -28,6 +45,67 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [mode, setMode] = useState('login')
   const isRegistering = mode === 'register'
+  const [draft, setDraft] = useState(null)
+  const [otp, setOtp] = useState('')
+  const verifying = mode === 'otp'
+  const [sending, setSending] = useState(false)
+  const [now, setNow] = useState(Date.now)
+  const deadlines = useRef(new Map())
+  const deadline = deadlines.current.get(draft?.email) || 0
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000))
+  const expiresAt = deadline + 240_000
+  const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000))
+  /** Updates both countdowns from the last successful delivery. */
+  useEffect(() => {
+    if (!verifying) return
+    console.debug('[Registration] Starting resend countdown')
+    const timer = setInterval(() => {
+      const time = Date.now()
+      setNow(time)
+      if (time >= expiresAt) {
+        console.debug('[Registration] OTP lifetime elapsed')
+        clearInterval(timer)
+      }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [expiresAt, verifying])
+  /** Returns to the saved registration fields and discards the entered code. */
+  function editRegistration() {
+    console.info('[Registration] Returning to registration details')
+    setMode('register')
+    setOtp('')
+    setError('')
+  }
+  /** Sends the current credentials and replaces the code only after successful delivery. */
+  async function sendOtp(details) {
+    if (busy) return
+    const { email: address, password } = details
+    if (Date.now() < (deadlines.current.get(address) || 0)) {
+      console.info('[Registration] Resend delay still active')
+      setError('Vui lòng chờ đủ 60 giây kể từ lần gửi mã thành công gần nhất.')
+      return
+    }
+    console.info('[Registration] Starting OTP delivery')
+    setBusy(true)
+    setSending(true)
+    setError('')
+    try {
+      await requestRegistrationOtp(address, password)
+      const sentAt = Date.now()
+      deadlines.current.set(address, sentAt + 60_000)
+      setNow(sentAt)
+      setDraft(details)
+      setMode('otp')
+      setOtp('')
+      setShowPassword(false)
+      console.info('[Registration] OTP delivery completed')
+    } catch (failure) {
+      setError(registrationError(failure))
+    } finally {
+      setSending(false)
+      setBusy(false)
+    }
+  }
   /** Switches authentication forms and clears the previous form's feedback and password visibility. */
   function changeMode() {
     if (busy) return
@@ -35,6 +113,8 @@ export default function LoginPage() {
     setMode(isRegistering ? 'login' : 'register')
     setError('')
     setShowPassword(false)
+    setDraft(null)
+    setOtp('')
   }
   /** Toggles password visibility so the user can check the entered credentials. */
   function togglePasswordVisibility() {
@@ -48,7 +128,7 @@ export default function LoginPage() {
     console.info('[Login] Submitting authentication form', { mode })
     setError('')
     const form = new FormData(event.currentTarget)
-    const credentials = {
+    const credentials = verifying ? draft : {
       email: form.get('email').trim(),
       password: form.get('password'),
     }
@@ -76,10 +156,12 @@ export default function LoginPage() {
         setError('Mật khẩu xác nhận không khớp.')
         return
       }
+      await sendOtp(registration)
+      return
     }
     setBusy(true)
     try {
-      if (isRegistering) await signUp(registration)
+      if (verifying) await signUp({ ...draft, otp })
       else await signIn(credentials)
       console.info('[Login] Authentication completed', { mode })
       navigate(state?.returnTo || '/dashboard', { replace: true })
@@ -88,7 +170,7 @@ export default function LoginPage() {
         mode,
         code: failure.code,
       })
-      setError(failure.message)
+      setError(verifying ? registrationError(failure) : failure.message)
     } finally {
       setBusy(false)
     }
@@ -100,6 +182,40 @@ export default function LoginPage() {
       </p>
     )
   if (user) return <Navigate to="/dashboard" replace />
+  if (verifying) return (
+    <main className="grid min-h-dvh place-items-center bg-[#f5f8f7] px-4 py-8">
+      <section aria-labelledby="otp-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-sm sm:p-9">
+        <ShieldCheck aria-hidden="true" className="mb-4 size-11 rounded-xl bg-emerald-50 p-3 text-brand" />
+        <h1 id="otp-title" className="text-2xl font-bold">Xác thực OTP</h1>
+        <p className="mt-2 break-words text-sm text-slate-600">Nhập mã gồm 6 chữ số đã gửi tới <strong>{draft.email.replace(/^[^@]+/, (name) => name[0] + '***')}</strong></p>
+        <form onSubmit={handleSubmit} className="mt-6">
+          <fieldset disabled={busy}>
+            <label htmlFor="registration-otp" className="text-sm text-slate-600">Mã OTP</label>
+            <div className="group relative mt-2">
+              <input id="registration-otp" name="otp" autoFocus type="text" inputMode="numeric" autoComplete="one-time-code"
+                required pattern="[0-9]{6}" maxLength={6} value={otp}
+                onChange={(event) => setOtp(event.target.value.replace(/[^0-9]/g, ''))}
+                className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0" />
+              <div aria-hidden="true" className="grid grid-cols-6 gap-2">
+                {Array.from({ length: 6 }, (_, index) => (
+                  <span key={index} className={`grid h-12 place-items-center rounded-lg border bg-slate-50 text-xl font-semibold ${index === Math.min(otp.length, 5) ? 'border-slate-200 group-focus-within:border-brand group-focus-within:ring-2 group-focus-within:ring-emerald-100' : 'border-slate-200'}`}>{otp[index]}</span>
+                ))}
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-slate-600">{remaining ? `Mã hết hạn sau ${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}` : 'Mã đã hết hạn. Vui lòng gửi lại mã.'}</p>
+            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+            <Button type="submit" disabled={busy || otp.length !== 6 || !remaining} className="mt-6 h-12 w-full">{busy && !sending ? 'Đang xác nhận...' : 'Xác nhận'}</Button>
+            <div className="mt-5 text-right">
+              <button type="button" onClick={() => sendOtp(draft)} disabled={busy || seconds > 0} className="text-sm font-semibold text-brand underline disabled:text-slate-500">{sending ? 'Đang gửi mã...' : seconds ? `Gửi lại mã sau ${seconds}s` : 'Gửi lại mã'}</button>
+            </div>
+            <p className="mt-4 text-center text-sm text-slate-600">
+              <button type="button" onClick={editRegistration} className="font-semibold text-brand underline">Quay lại đăng ký</button>
+            </p>
+          </fieldset>
+        </form>
+      </section>
+    </main>
+  )
   return (
     <main className="grid min-h-dvh bg-[#f5f8f7] md:grid-cols-[1.1fr_1fr]">
       <section
@@ -114,7 +230,7 @@ export default function LoginPage() {
         </div>
         <div className="my-auto py-10 md:py-14">
           <h1 className="max-w-lg text-3xl font-bold leading-[1.15] tracking-tight lg:text-[42px]">
-            Biến hóa đơn giấy thành dữ liệu, chỉ trong vài giây.
+            Trích xuất dữ liệu từ hóa đơn giấy
           </h1>
           <p className="mt-5 max-w-lg text-sm leading-6 text-slate-300">
             Tải ảnh hoặc PDF hóa đơn lên, Involens tự đọc và trích xuất các
@@ -183,6 +299,11 @@ export default function LoginPage() {
               ? 'Bắt đầu xử lý hóa đơn của bạn ngay hôm nay.'
               : 'Đăng nhập để tiếp tục xử lý hóa đơn của bạn.'}
           </p>
+          {!isRegistering && state?.passwordReset && (
+            <p role="status" className="mt-4 text-sm text-emerald-700">
+              Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.
+            </p>
+          )}
           <form key={mode} onSubmit={handleSubmit} className="mt-6">
             <fieldset disabled={busy} className="space-y-4 disabled:opacity-70">
               {isRegistering && (
@@ -190,6 +311,7 @@ export default function LoginPage() {
                   Họ và tên
                   <input
                     name="fullName"
+                    defaultValue={draft?.fullName}
                     type="text"
                     autoComplete="name"
                     placeholder="Nguyễn Văn A"
@@ -202,6 +324,7 @@ export default function LoginPage() {
                 Email
                 <input
                   name="email"
+                  defaultValue={isRegistering ? draft?.email : undefined}
                   type="email"
                   autoComplete={isRegistering ? 'email' : 'username'}
                   placeholder="ban@example.com"
@@ -220,6 +343,7 @@ export default function LoginPage() {
                   <input
                     id="password"
                     name="password"
+                    defaultValue={isRegistering ? draft?.password : undefined}
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={
                       isRegistering ? 'new-password' : 'current-password'
@@ -264,6 +388,7 @@ export default function LoginPage() {
                   Xác nhận mật khẩu
                   <input
                     name="confirmPassword"
+                    defaultValue={draft?.confirmPassword}
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
                     placeholder="Nhập lại mật khẩu"
@@ -284,18 +409,32 @@ export default function LoginPage() {
                 className="mt-2 h-11 w-full rounded-lg transition-[color,background-color,transform] duration-150 enabled:active:scale-[0.98] disabled:cursor-wait motion-reduce:transform-none motion-reduce:transition-none"
               >
                 {busy && (
-                  <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
+                  <LoaderCircle
+                    size={18}
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
                 )}
-                {busy
+                {sending ? 'Đang gửi mã...' : busy
                   ? isRegistering
                     ? 'Đang tạo tài khoản...'
                     : 'Đang đăng nhập...'
                   : isRegistering
-                    ? 'Tạo tài khoản'
+                    ? 'Đăng ký'
                     : 'Đăng nhập'}
               </Button>
             </fieldset>
           </form>
+          {!isRegistering && !busy && (
+            <p className="mt-4 text-right text-xs">
+              <Link
+                to="/forgot-password"
+                className="font-semibold text-brand underline underline-offset-2"
+              >
+                Quên mật khẩu?
+              </Link>
+            </p>
+          )}
           <p className="mt-5 text-center text-xs text-slate-500">
             {isRegistering ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
             <button

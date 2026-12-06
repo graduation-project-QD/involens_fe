@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom'
 import DashboardLayout from './layouts/DashboardLayout'
 import LoginPage from './pages/LoginPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import DashboardPage from './pages/DashboardPage'
 import DocumentDetailPage from './pages/DocumentDetailPage'
 import WorkspacePage from './pages/WorkspacePage'
@@ -45,6 +46,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route element={<ProtectedRoutes />}>
             <Route element={<DashboardLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
@@ -53,7 +55,10 @@ export default function App() {
               <Route path="/export" element={<ExportPage />} />
               <Route path="/accounts/create" element={<CreateAccountPage />} />
               <Route path="/accounts" element={<AccountsPage />} />
-              <Route path="/accounts/:accountId" element={<AccountDetailPage />} />
+              <Route
+                path="/accounts/:accountId"
+                element={<AccountDetailPage />}
+              />
               <Route
                 path="/documents/:documentId"
                 element={<DocumentDetailPage />}
@@ -66,19 +71,15 @@ export default function App() {
                 path="/invoices/:documentId"
                 element={<DocumentDetailPage />}
               />
-              {[
-                'documents',
-                'upload',
-                'approvals',
-                'errors',
-                'invoices',
-              ].map((kind) => (
-                <Route
-                  key={kind}
-                  path={'/' + kind}
-                  element={<WorkspacePage key={kind} kind={kind} />}
-                />
-              ))}
+              {['documents', 'upload', 'approvals', 'errors', 'invoices'].map(
+                (kind) => (
+                  <Route
+                    key={kind}
+                    path={'/' + kind}
+                    element={<WorkspacePage key={kind} kind={kind} />}
+                  />
+                ),
+              )}
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
