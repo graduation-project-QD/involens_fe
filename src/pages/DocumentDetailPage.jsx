@@ -11,7 +11,6 @@ import {
   Info,
   LoaderCircle,
   RefreshCw,
-  RotateCcw,
   Settings,
   Trash2,
   TriangleAlert,
@@ -444,11 +443,6 @@ function InvoiceReviewLayout({
     warningCount: extraction?.warnings?.length ?? 0,
     itemCount: extraction?.items?.length ?? 0,
   })
-  const confidence = extraction?.overall_confidence
-  const confidencePercent =
-    typeof confidence === 'number' && Number.isFinite(confidence)
-      ? Math.min(100, Math.max(0, confidence * 100))
-      : null
   const cardClass = 'detail-card min-w-0 rounded-xl border border-slate-200 bg-white p-5'
   const generalWarnings = extraction?.warnings ?? []
   const warningTargets = new Set()
@@ -544,8 +538,6 @@ function InvoiceReviewLayout({
                 <dd>{document.mime_type}</dd>
                 <dt>Kích thước</dt>
                 <dd>{document.file_size} bytes</dd>
-                <dt>Người tải lên</dt>
-                <dd>{document.uploaded_by?.full_name || '—'}</dd>
                 <dt>Thời gian tải lên</dt>
                 <dd>
                   {new Date(document.uploaded_at).toLocaleString('vi-VN', {
@@ -566,53 +558,14 @@ function InvoiceReviewLayout({
             )}
             {extraction && (
               <>
-                <dl className="review-extraction-metrics mb-4 grid grid-cols-3 gap-2">
-                  <div className="min-w-0 rounded-lg bg-[#f4f7f5] p-3">
-                    <dt className="text-[11px] text-slate-500">Độ tin cậy</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
-                      {confidence ?? '—'}
-                    </dd>
-                    {confidencePercent !== null && (
-                      <div
-                        role="progressbar"
-                        aria-label="Độ tin cậy trích xuất"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={confidencePercent}
-                        className="mt-1 h-1 overflow-hidden rounded-full bg-slate-200"
-                      >
-                        <div
-                          className="h-full rounded-full bg-brand"
-                          style={{ width: confidencePercent + '%' }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 rounded-lg bg-[#f4f7f5] p-3">
-                    <dt className="text-[11px] text-slate-500">Cần kiểm tra</dt>
-                    <dd className={'mt-1 text-lg font-semibold' + (approval ? ' flex items-center justify-between gap-2' : '')}>
-                      {extraction.human_review_required ? 'Có' : 'Không'}
-                      {approval && extraction.human_review_required && <TriangleAlert size={22} className="text-amber-500" aria-hidden="true" />}
-                    </dd>
-                  </div>
-                  <div className="min-w-0 rounded-lg bg-[#f4f7f5] p-3">
-                    <dt className="text-[11px] text-slate-500">
-                      Số lần thử lại
-                    </dt>
-                    <dd className={'mt-1 text-lg font-semibold tabular-nums' + (approval ? ' flex items-center justify-between gap-2' : '')}>
-                      {extraction.retry_count}
-                      {approval && <RotateCcw size={20} className="text-slate-400" aria-hidden="true" />}
-                    </dd>
-                  </div>
-                </dl>
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-xs [&>dt]:text-slate-500 [&>dd]:break-words">
                   <dt>Trạng thái trích xuất</dt>
-                  <dd className={approval && extraction.ai_status === 'REVIEW_REQUIRED' ? 'text-amber-600' : undefined}>
+                  <dd>
                     {extraction.ai_status === 'SUCCESS' ? (
                       <span className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
                         {extraction.ai_status}
                       </span>
-                    ) : approval && extraction.ai_status === 'REVIEW_REQUIRED' ? (
+                    ) : extraction.ai_status === 'REVIEW_REQUIRED' ? (
                       <span className="inline-flex rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
                         {extraction.ai_status}
                       </span>
@@ -1264,7 +1217,7 @@ export default function DocumentDetailPage() {
             <StatusBadge status={document.current_state} />
           </div>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            Tải lên bởi {document.uploaded_by?.full_name || '—'} · {new Date(document.uploaded_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {Math.round(document.file_size / 1024)} KB
+            {new Date(document.uploaded_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {Math.round(document.file_size / 1024)} KB
           </p>
         </div>
       </header>
@@ -1348,8 +1301,6 @@ export default function DocumentDetailPage() {
               <dd>{document.mime_type?.split('/').pop()?.toUpperCase() || '—'}</dd>
               <dt>Kích thước</dt>
               <dd>{Math.round(document.file_size / 1024)} KB</dd>
-              <dt>Người tải lên</dt>
-              <dd>{document.uploaded_by?.full_name || '—'}</dd>
               <dt>Thời gian tải lên</dt>
               <dd>
                 {new Date(document.uploaded_at).toLocaleString('vi-VN', {

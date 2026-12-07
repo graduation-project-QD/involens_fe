@@ -96,6 +96,20 @@ export function storeSession(result) {
   return next
 }
 
+/** Updates the matching user's saved profile while preserving credentials, expiry and permissions. */
+export function updateSessionProfile(profile) {
+  console.info('[Session] Updating saved profile')
+  const session = readSession()
+  if (!session || session.user?.id !== profile.id) {
+    console.debug('[Session] Profile update skipped for an inactive identity')
+    return
+  }
+  const next = { ...session, user: { ...session.user, ...profile } }
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(next))
+  window.dispatchEvent(new Event('involens:session-changed'))
+  console.info('[Session] Saved profile updated')
+}
+
 /** Invalidates pending refresh responses and removes this tab's credentials on logout. */
 export function removeSession() {
   console.info('[Session] Removing authenticated session')

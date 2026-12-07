@@ -97,6 +97,11 @@ export function getMe() {
   console.debug('[Auth] Identity requested')
   return request('/auth/me')
 }
+/** Updates the authenticated user's full name without logging personal information. */
+export function updateProfile(fullName) {
+  console.info('[Profile] Profile update requested')
+  return request('/auth/me', { method: 'PATCH', body: { fullName } })
+}
 /** Revokes the current refresh token using valid credentials before local logout. */
 export async function logout() {
   console.debug('[Auth] Logout requested')

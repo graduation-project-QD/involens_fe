@@ -5,6 +5,7 @@ import {
   readSession,
   removeSession,
   storeSession,
+  updateSessionProfile,
 } from '../api/client'
 
 const AuthContext = createContext(null)
@@ -141,6 +142,7 @@ export function AuthProvider({ children }) {
         signUp,
         signOut,
         completePasswordRecovery,
+        updateProfile: updateSessionProfile,
       }}
     >
       {children}

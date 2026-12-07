@@ -215,19 +215,6 @@ select {
   border-bottom: 0;
 }
 
-.approval-review-surface .review-extraction-metrics > div {
-  padding: 14px;
-  background: linear-gradient(125deg, #faf6ef, #f8f7f5);
-}
-
-.approval-review-surface .review-extraction-metrics > div:last-child {
-  background: linear-gradient(125deg, #f8fafc, #f3f4f6);
-}
-
-.approval-review-surface .review-extraction-metrics [role='progressbar'] > div {
-  background: #ef8b00;
-}
-
 .approval-review-surface .invoice-review-grid fieldset > div > h3,
 .approval-review-surface .invoice-review-grid fieldset > section > h3 {
   color: #155e63;
@@ -270,10 +257,6 @@ select {
 
   .detail-illustration {
     display: none;
-  }
-
-  .approval-review-surface .review-extraction-metrics > div {
-    padding: 10px;
   }
 
   .document-detail-surface > header {

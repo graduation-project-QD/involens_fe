@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { RotateCcw, Search } from 'lucide-react'
+import { Eye, RotateCcw, Search } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import TablePagination from '../components/ui/TablePagination'
 import DocumentsTable from '../components/documents/DocumentsTable'
@@ -79,7 +79,7 @@ function ServerWorkspace({ kind }) {
     const defaults = {
       page: 1,
       page_size: ['documents', 'invoices', 'approvals'].includes(kind) ? 8 : 10,
-      selected_states: [],
+      selected_states: kind === 'invoices' ? ['EXTRACT_SUCCESS'] : [],
       selected_vendors: [],
       status: review ? 'PENDING' : '',
     }
@@ -551,13 +551,13 @@ function ServerWorkspace({ kind }) {
                       {task.document_id ? (
                         <Link
                           to={'/approvals/' + task.document_id}
-                          title="Duyệt tài liệu"
+                          title="Xem tài liệu"
                           aria-label={
-                            'Duyệt tài liệu: ' + task.document_filename
+                            'Xem tài liệu: ' + task.document_filename
                           }
-                          className="inline-flex h-8 items-center justify-center rounded-md border border-brand bg-brand px-3 font-semibold text-white transition-[background-color,border-color,box-shadow] duration-200 hover:border-[#074d39] hover:bg-[#074d39] hover:shadow-md"
+                          className="inline-flex size-8 items-center justify-center rounded-md border border-emerald-300 bg-emerald-50 text-brand transition-colors hover:border-emerald-400 hover:bg-emerald-100"
                         >
-                          Duyệt
+                          <Eye size={16} aria-hidden="true" />
                         </Link>
                       ) : (
                         <button
@@ -565,11 +565,11 @@ function ServerWorkspace({ kind }) {
                           type="button"
                           title="Chưa có mã tài liệu để mở chi tiết"
                           aria-label={
-                            'Chưa thể duyệt tài liệu: ' + task.document_filename
+                            'Chưa thể xem tài liệu: ' + task.document_filename
                           }
-                          className="inline-flex h-8 cursor-not-allowed items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-3 font-semibold text-slate-400 opacity-50"
+                          className="inline-flex size-8 cursor-not-allowed items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-400 opacity-50"
                         >
-                          Duyệt
+                          <Eye size={16} aria-hidden="true" />
                         </button>
                       )}
                     </td>

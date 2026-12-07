@@ -205,7 +205,7 @@ export default function ExportPage() {
   const [filters, setFilters] = useState({
     dateFrom: '',
     dateTo: '',
-    status: 'ALL',
+    status: 'APPROVED',
     vendorIds: [],
   })
   /** Applies export criteria and clears stale preview and download messages before loading matching invoices. */

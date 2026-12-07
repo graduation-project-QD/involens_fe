@@ -651,15 +651,14 @@ export default function DocumentsTable({
               style={{
                 width: invoices
                   ? allowSelection
-                    ? '19%'
-                    : '24%'
+                    ? '33%'
+                    : '38%'
                   : allowSelection
-                    ? '29%'
-                    : '34%',
+                    ? '47%'
+                    : '52%',
               }}
             />
             {invoices && <col style={{ width: '18%' }} />}
-            <col style={{ width: invoices ? '14%' : '18%' }} />
             <col style={{ width: '18%' }} />
             <col style={{ width: invoices ? '16%' : '20%' }} />
             <col style={{ width: '10%' }} />
@@ -683,7 +682,6 @@ export default function DocumentsTable({
               {invoices && (
                 <th className="p-3">{vendorFilter || 'Nhà cung cấp'}</th>
               )}
-              <th className="p-3">Người tải lên</th>
               <th className="p-3">Thời gian tải lên</th>
               <th className="p-3">
                 <div className="flex items-center gap-2">
@@ -768,12 +766,6 @@ export default function DocumentsTable({
                       {document.seller_name || '—'}
                     </td>
                   )}
-                  <td
-                    className="truncate p-3"
-                    title={document.uploaded_by_name || '—'}
-                  >
-                    {document.uploaded_by_name || '—'}
-                  </td>
                   <td className="p-3">
                     {document.uploaded_at
                       ? new Date(document.uploaded_at).toLocaleString('vi-VN', {

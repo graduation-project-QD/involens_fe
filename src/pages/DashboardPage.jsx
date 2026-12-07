@@ -10,11 +10,17 @@ import {
 import PageHeader from '../components/ui/PageHeader'
 import StatsGrid from '../components/dashboard/StatsGrid'
 import ActivityChart from '../components/dashboard/ActivityChart'
+import SpendingStatistics from '../components/dashboard/SpendingStatistics'
+import {
+  StatsSkeleton,
+  ActivitySkeleton,
+  DocumentsSkeleton,
+} from '../components/dashboard/DashboardSkeletons'
 import DocumentsTable from '../components/documents/DocumentsTable'
 import { getDocuments, getSummary } from '../api/documents'
 import { useDocumentStatusRefresh } from '../context/DocumentStatusContext'
 
-/** Loads the current user's document summary and most recent server document page. */
+/** Loads dashboard data with initial skeletons and retains data during background refreshes. */
 export default function DashboardPage() {
   console.debug('[Dashboard] Rendering overview')
   const [summary, setSummary] = useState(null)
@@ -109,9 +115,10 @@ export default function DashboardPage() {
         </p>
       )}
       <div className="space-y-5 lg:space-y-6">
+        {summary ? <StatsGrid items={items} /> : !error && <StatsSkeleton />}
+        <SpendingStatistics />
         {summary ? (
           <>
-            <StatsGrid items={items} />
             <ActivityChart
               data={summary.daily_uploads.map((item) => ({
                 day: item.date,
@@ -120,14 +127,7 @@ export default function DashboardPage() {
             />
           </>
         ) : (
-          !error && (
-            <p
-              role="status"
-              className="rounded-2xl border border-slate-200/70 bg-white p-6 text-sm text-slate-500"
-            >
-              Đang tải thống kê...
-            </p>
-          )
+          !error && <ActivitySkeleton />
         )}
         {documents ? (
           <DocumentsTable
@@ -137,14 +137,7 @@ export default function DashboardPage() {
             dashboard
           />
         ) : (
-          !error && (
-            <p
-              role="status"
-              className="rounded-2xl border border-slate-200/70 bg-white p-6 text-sm text-slate-500"
-            >
-              Đang tải tài liệu...
-            </p>
-          )
+          !error && <DocumentsSkeleton />
         )}
       </div>
     </div>
