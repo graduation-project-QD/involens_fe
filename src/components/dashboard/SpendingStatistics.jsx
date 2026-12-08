@@ -8,8 +8,8 @@ const decimal = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 /** Loads spending with a stable loading layout and cancels superseded period requests. */
 export default function SpendingStatistics() {
   const now = new Date()
-  const [year, setYear] = useState(now.getFullYear())
-  const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1)
+  const [year, setYear] = useState(2020)
+  const [selectedMonth, setSelectedMonth] = useState(0)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   console.debug('[SpendingStatistics] Rendering statistics', {
@@ -300,14 +300,6 @@ export default function SpendingStatistics() {
         <p className="text-slate-500">
           Bấm vào cột để xem một tháng. Bấm lại để về cả năm.
         </p>
-        <button
-          type="button"
-          disabled
-          title="Chưa hỗ trợ xem hóa đơn theo kỳ"
-          className="cursor-not-allowed font-semibold text-brand opacity-50"
-        >
-          Xem hóa đơn của kỳ này
-        </button>
       </div>
     </section>
   )
