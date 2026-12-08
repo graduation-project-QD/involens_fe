@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertCircle,
@@ -94,15 +95,22 @@ function ZoomableInvoiceImage({ src, alt, onLoad, onError, viewportClassName }) 
     const viewport = viewportRef.current
     console.debug('[InvoiceImage] Enabling invoice image zoom')
 
-    /** Changes the invoice magnification within the approved inspection range. */
+    /** Changes magnification and preserves the point under the cursor where scrolling permits. */
     function handleWheel(event) {
       if (!event.ctrlKey) return
       event.preventDefault()
       if (!event.deltaY) return
       const nextZoom = Math.min(300, Math.max(50, zoomRef.current + (event.deltaY < 0 ? 25 : -25)))
       if (nextZoom === zoomRef.current) return
+      const bounds = viewport.getBoundingClientRect()
+      const cursorX = event.clientX - bounds.left - viewport.clientLeft
+      const cursorY = event.clientY - bounds.top - viewport.clientTop
+      const ratio = nextZoom / zoomRef.current
+      const nextLeft = (viewport.scrollLeft + cursorX) * ratio - cursorX
+      const nextTop = (viewport.scrollTop + cursorY) * ratio - cursorY
       zoomRef.current = nextZoom
-      setZoom(nextZoom)
+      flushSync(() => setZoom(nextZoom))
+      viewport.scrollTo({ left: nextLeft, top: nextTop })
       console.debug('[InvoiceImage] Invoice magnification changed', { zoom: nextZoom })
     }
 
@@ -444,9 +452,11 @@ function InvoiceReviewLayout({
     itemCount: extraction?.items?.length ?? 0,
   })
   const cardClass = 'detail-card min-w-0 rounded-xl border border-slate-200 bg-white p-5'
-  const generalWarnings = extraction?.warnings ?? []
+  const generalWarnings = document.current_state === 'EXTRACT_SUCCESS'
+    ? []
+    : extraction?.warnings ?? []
   const warningTargets = new Set()
-  for (const warning of extraction?.warnings ?? []) {
+  for (const warning of generalWarnings) {
     if (approval && typeof warning.target === 'string') {
       warningTargets.add(warning.target)
     }

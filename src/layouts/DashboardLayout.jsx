@@ -107,7 +107,7 @@ export default function DashboardLayout() {
   }
   return (
     <DocumentStatusProvider liveDocuments={liveDocuments}>
-      <div className="min-h-dvh">
+      <div className="min-h-dvh bg-gradient-to-br from-[#def5eb] to-[#e2eaff]">
         {deletionNotice && (
           <div
             role="status"
