@@ -101,7 +101,7 @@ export default function DashboardPage() {
       }))
     : []
   return (
-    <div className="-m-5 min-h-dvh bg-[#f3f7f6] p-5 lg:-m-8 lg:p-8">
+    <div className="-m-5 min-h-dvh p-5 lg:-m-8 lg:p-8">
       <PageHeader
         title="Dashboard"
         description="Tổng quan hoạt động xử lý hóa đơn"

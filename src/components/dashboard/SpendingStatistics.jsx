@@ -64,7 +64,7 @@ export default function SpendingStatistics() {
   const annualCount = data?.annual.invoice_count
   const total = data?.selected_period.total_amount
   const count = data?.selected_period.invoice_count
-  const change = data?.change_percentage ?? null
+  const change = data?.change_amount ?? 0
   const suppliers = data?.top_vendors || []
   const pendingCount = data?.pending_invoice_count
   const chartMaximum = Math.max(...months.map((item) => item.total_amount), 1)
@@ -78,28 +78,30 @@ export default function SpendingStatistics() {
       label: `Tổng chi năm ${year}`,
       value: `${money.format(annualTotal)} ₫`,
       detail: `${annualCount} hóa đơn`,
+      style: 'border-blue-100 bg-blue-50/70 text-blue-950',
     },
     {
       label: selected ? `Chi tháng ${selectedMonth}` : 'Chi cả năm',
       value: `${money.format(total)} ₫`,
       detail: `${count} hóa đơn`,
-      accent: true,
+      style: 'border-emerald-700 bg-emerald-700 text-white',
     },
     {
       label: 'Thay đổi',
-      value:
-        change === null
-          ? '—'
-          : `${change < 0 ? '▼' : '▲'} ${decimal.format(Math.abs(change))}%`,
-      detail:
-        change === null
-          ? 'Chưa có dữ liệu so sánh'
-          : selected
-            ? 'so với tháng trước'
-            : 'so với kỳ trước',
+      value: (
+        <span className={change < 0 ? 'text-red-600' : change > 0 ? 'text-emerald-600' : undefined}>
+          {change < 0 ? '▼ ' : change > 0 ? '▲ ' : ''}
+          {money.format(Math.abs(change))} ₫
+        </span>
+      ),
+      detail: selected ? 'so với tháng trước' : 'so với kỳ trước',
+      style: change < 0
+        ? 'border-red-100 bg-red-50/70 text-slate-900'
+        : 'border-emerald-100 bg-emerald-50/70 text-slate-900',
     },
     {
       label: 'Giá trị TB mỗi hóa đơn',
+      style: 'border-slate-200 bg-slate-50 text-slate-800',
       value:
         data?.selected_period.average_invoice_amount == null
           ? '—'
@@ -135,7 +137,7 @@ export default function SpendingStatistics() {
             aria-label="Năm thống kê"
             value={year}
             onChange={commitYear}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+            className="rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-2 text-sm font-medium text-slate-800"
           >
             {Array.from(
               { length: now.getFullYear() - 2018 + 1 },
@@ -150,7 +152,7 @@ export default function SpendingStatistics() {
             aria-label="Tháng thống kê"
             value={selectedMonth}
             onChange={(event) => selectMonth(Number(event.target.value))}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+            className="rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-2 text-sm font-medium text-slate-800"
           >
             <option value={0}>Cả năm</option>
             {Array.from({ length: 12 }, (_, index) => index + 1).map(
@@ -182,16 +184,16 @@ export default function SpendingStatistics() {
             {metrics.map((metric) => (
               <div
                 key={metric.label}
-                className={`min-h-28 min-w-0 rounded-2xl border p-4 sm:min-h-29 ${metric.accent ? 'border-brand/20 bg-brand/5' : 'border-slate-200/70 bg-white'}`}
+                className={`min-h-28 min-w-0 rounded-2xl border p-4 sm:min-h-29 ${metric.style}`}
               >
-                <p className="text-xs text-slate-500">{metric.label}</p>
+                <p className="text-xs font-semibold uppercase">{metric.label}</p>
                 <p
-                  className={`mt-2 text-xl font-bold tabular-nums sm:text-2xl ${metric.accent ? 'text-brand' : 'text-slate-800'}`}
+                  className="mt-2 text-xl font-bold tabular-nums sm:text-2xl"
                 >
                   {metric.value}
                 </p>
                 {metric.detail && (
-                  <p className="mt-1 text-xs text-slate-500">{metric.detail}</p>
+                  <p className="mt-1 text-xs opacity-80">{metric.detail}</p>
                 )}
               </div>
             ))}
@@ -199,7 +201,7 @@ export default function SpendingStatistics() {
 
           <div className="mt-6 grid min-w-0 gap-7 xl:grid-cols-[1.7fr_1fr]">
             <div className="min-h-[352px] min-w-0">
-              <h3 className="text-sm font-semibold">
+              <h3 className="border-l-[3px] border-emerald-600 pl-2 text-sm font-semibold text-slate-900">
                 Chi tiêu theo tháng, năm {year}
               </h3>
               <div className="mt-5 overflow-x-auto pb-2">
@@ -253,7 +255,7 @@ export default function SpendingStatistics() {
             </div>
 
             <div className="min-h-[352px] min-w-0">
-              <h3 className="text-sm font-semibold">
+              <h3 className="border-l-[3px] border-emerald-600 pl-2 text-sm font-semibold text-slate-900">
                 Top nhà cung cấp – {period}
               </h3>
               <div className="mt-5 space-y-4">
@@ -282,7 +284,7 @@ export default function SpendingStatistics() {
                 ) : (
                   <p
                     role="status"
-                    className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500"
+                    className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 p-6 text-center text-sm text-slate-600"
                   >
                     Chưa có dữ liệu nhà cung cấp cho kỳ này.
                   </p>

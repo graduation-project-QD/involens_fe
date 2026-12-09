@@ -106,7 +106,7 @@ export default function Sidebar({ onNavigate, mobile = false }) {
     console.info('[Sidebar] Logout completed')
   }
   return (
-    <aside className="flex h-full w-[228px] flex-col overflow-y-auto bg-sidebar px-3.5 pb-4 pt-6 text-[#98a5b5]">
+    <aside className="flex h-full w-[228px] flex-col overflow-y-auto bg-gradient-to-b from-[#142432] to-[#0c3832] px-3.5 pb-4 pt-6 text-[#b5c5cf]">
       <div className="mb-5 flex items-start justify-between gap-2 px-3">
         <Link to="/dashboard" onClick={onNavigate} className="min-w-0 flex-1">
           <p className="text-base font-bold text-white">Involens</p>
