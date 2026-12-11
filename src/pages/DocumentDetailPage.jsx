@@ -391,7 +391,7 @@ const invoiceFieldGroups = [
         name: 'invoiceDate',
         warningTarget: 'fields.timestamp',
         label: 'Ngày hóa đơn',
-        type: 'date',
+        type: 'text',
       },
       {
         name: 'totalAmount',
