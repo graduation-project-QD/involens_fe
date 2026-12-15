@@ -450,6 +450,7 @@ function InvoiceReviewField({ field, value, onChange, hasWarning }) {
 /** Arranges source files, AI results and editable invoice fields for checking and confirmation. */
 function InvoiceReviewLayout({
   approval = false,
+  deleteButton,
   document,
   extraction,
   extractionError,
@@ -494,6 +495,7 @@ function InvoiceReviewLayout({
         </Link>
         <PageHeader
           title={approval ? 'Duyệt kết quả trích xuất' : 'Kiểm tra hóa đơn'}
+          action={deleteButton}
           description={document.original_filename}
         />
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -773,6 +775,102 @@ function InvoiceReviewLayout({
   )
 }
 
+/** Confirms removal of the original document and refreshes shared totals on success. */
+export function DeleteDocumentDialog({ documentId, filename, onCancel, onDeleted }) {
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const deleteDialogRef = useRef(null)
+  const deletePendingRef = useRef(false)
+  const deleteTitleId = useId()
+  const deleteDescriptionId = useId()
+  /** Opens the native modal when a document is selected for deletion. */
+  useEffect(() => {
+    console.debug('[DocumentDelete] Opening confirmation', { documentId })
+    deleteDialogRef.current.showModal()
+  }, [documentId])
+
+  /** Cancels the document deletion dialog unless its API request is already in progress. */
+  function cancelDelete(event) {
+    event?.preventDefault()
+    if (deletePendingRef.current) return
+    console.debug('[DocumentDetail] Document deletion cancelled', { documentId })
+    onCancel()
+  }
+
+  /** Allows dismissal by clicking the confirmation backdrop before deletion starts. */
+  function handleDeleteBackdrop(event) {
+    if (event.target !== event.currentTarget) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    if (
+      event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom
+    ) {
+      console.debug('[DocumentDetail] Dismissing deletion backdrop', { documentId })
+      cancelDelete(event)
+    }
+  }
+
+  /** Deletes the confirmed document, refreshes shared totals and notifies the caller after success. */
+  async function handleDelete() {
+    if (!documentId || deletePendingRef.current) return
+    console.info('[DocumentDetail] Starting document deletion', { documentId })
+    deletePendingRef.current = true
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      await deleteDocument(documentId)
+      console.info('[DocumentDetail] Document deleted', { documentId })
+      window.dispatchEvent(new CustomEvent('involens:document-deleted', {
+        detail: { filename },
+      }))
+      window.dispatchEvent(new Event('involens:documents-changed'))
+      onDeleted()
+    } catch (failure) {
+      console.error('[DocumentDetail] Document deletion failed', {
+        documentId,
+        message: failure.message,
+      })
+      setDeleteError(failure.message)
+    } finally {
+      deletePendingRef.current = false
+      setDeleting(false)
+    }
+  }
+  return (
+    <dialog
+      ref={deleteDialogRef}
+      aria-labelledby={deleteTitleId}
+      aria-describedby={deleteDescriptionId}
+      onCancel={cancelDelete}
+      onClick={handleDeleteBackdrop}
+      className="m-auto w-[calc(100%_-_32px)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-2xl backdrop:bg-slate-900/45 backdrop:backdrop-blur-sm"
+    >
+      <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+        <Trash2 size={24} aria-hidden="true" />
+      </div>
+      <h2 id={deleteTitleId} className="text-lg font-semibold">Xóa tài liệu?</h2>
+      <p id={deleteDescriptionId} className="mt-2 text-sm leading-6 text-slate-500">
+        Bạn có chắc muốn xóa tài liệu{' '}
+        <span className="break-all font-semibold text-slate-800">“{filename}”</span>?
+      </p>
+      {deleteError && (
+        <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{deleteError}</p>
+      )}
+      <div className="mt-6 flex justify-end gap-3">
+        <button type="button" autoFocus onClick={cancelDelete} disabled={deleting}
+          className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+          Hủy
+        </button>
+        <button type="button" onClick={handleDelete} disabled={deleting}
+          className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60">
+          {deleting ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}
+          {deleting ? 'Đang xóa…' : 'Xóa tài liệu'}
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
 /** Shows document metadata and fills the review form from persisted extraction fields. */
 export default function DocumentDetailPage() {
   const { documentId } = useParams()
@@ -796,12 +894,6 @@ export default function DocumentDetailPage() {
   const [retryError, setRetryError] = useState('')
   const [retryNotice, setRetryNotice] = useState(0)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState('')
-  const deleteDialogRef = useRef(null)
-  const deletePendingRef = useRef(false)
-  const deleteTitleId = useId()
-  const deleteDescriptionId = useId()
   const retryPendingRef = useRef(false)
   const loadedDocumentId = useRef(null)
   /** Refreshes read-only document details without subscribing the invoice editing routes. */
@@ -818,78 +910,26 @@ export default function DocumentDetailPage() {
     setRetryError('')
     setRetryNotice(0)
     setDeleteOpen(false)
-    setDeleteError('')
   }, [documentId])
-  /** Keeps the document deletion confirmation modal aligned with its requested visibility. */
-  useEffect(() => {
-    const dialog = deleteDialogRef.current
-    if (!dialog) return
-    if (deleteOpen && !dialog.open) {
-      console.debug('[DocumentDetail] Opening deletion confirmation', { documentId })
-      dialog.showModal()
-    } else if (!deleteOpen && dialog.open) {
-      console.debug('[DocumentDetail] Closing deletion confirmation', { documentId })
-      dialog.close()
-    }
-  }, [deleteOpen, documentId, document, loading])
-
-  /** Requests confirmation before deleting the loaded document outside the invoice review routes. */
+  /** Opens confirmation for the loaded document unless a save or retry is active. */
   function requestDelete() {
-    if (review || !document || deletePendingRef.current || retryPendingRef.current) return
+    if (!document || saving || retryPendingRef.current || deleteOpen) return
     console.info('[DocumentDetail] Requesting deletion confirmation', { documentId })
-    setDeleteError('')
     setDeleteOpen(true)
   }
 
-  /** Cancels the document deletion dialog unless its API request is already in progress. */
-  function cancelDelete(event) {
-    event?.preventDefault()
-    if (deletePendingRef.current) return
-    console.debug('[DocumentDetail] Document deletion cancelled', { documentId })
+  /** Dismisses the confirmation and keeps the current document open. */
+  function closeDelete() {
+    console.debug('[DocumentDetail] Closing confirmation', { documentId })
     setDeleteOpen(false)
-    setDeleteError('')
   }
 
-  /** Allows dismissal by clicking the confirmation backdrop before deletion starts. */
-  function handleDeleteBackdrop(event) {
-    if (event.target !== event.currentTarget) return
-    const bounds = event.currentTarget.getBoundingClientRect()
-    if (
-      event.clientX < bounds.left || event.clientX > bounds.right ||
-      event.clientY < bounds.top || event.clientY > bounds.bottom
-    ) {
-      console.debug('[DocumentDetail] Dismissing deletion backdrop', { documentId })
-      cancelDelete(event)
-    }
+  /** Returns to the originating list once deletion succeeds. */
+  function returnAfterDelete() {
+    console.info('[DocumentDetail] Returning after deletion', { returnTo })
+    navigate(returnTo, { replace: true })
   }
 
-  /** Deletes the confirmed document, refreshes shared totals and returns to the document list after success. */
-  async function handleDelete() {
-    if (!deleteOpen || !document || review || deletePendingRef.current || retryPendingRef.current) return
-    console.info('[DocumentDetail] Starting document deletion', { documentId })
-    deletePendingRef.current = true
-    setDeleting(true)
-    setDeleteError('')
-    try {
-      await deleteDocument(documentId)
-      console.info('[DocumentDetail] Document deleted', { documentId })
-      setDeleteOpen(false)
-      window.dispatchEvent(new CustomEvent('involens:document-deleted', {
-        detail: { filename: document.original_filename },
-      }))
-      window.dispatchEvent(new Event('involens:documents-changed'))
-      navigate('/documents', { replace: true })
-    } catch (failure) {
-      console.error('[DocumentDetail] Document deletion failed', {
-        documentId,
-        message: failure.message,
-      })
-      setDeleteError(failure.message)
-    } finally {
-      deletePendingRef.current = false
-      setDeleting(false)
-    }
-  }
   /** Keeps AI dispatch confirmation visible for three seconds, including during detail refresh. */
   useEffect(() => {
     if (!retryNotice) return
@@ -956,7 +996,6 @@ export default function DocumentDetailPage() {
   async function handleRetry() {
     if (
       retryPendingRef.current ||
-      deletePendingRef.current ||
       deleteOpen ||
       review ||
       !canRetryExtraction(document?.current_state)
@@ -1167,28 +1206,51 @@ export default function DocumentDetailPage() {
         )}
       </section>
     )
+  const deleteButton = (
+    <button
+      type="button"
+      onClick={requestDelete}
+      disabled={deleteOpen || retrying || saving}
+      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <Trash2 size={18} aria-hidden="true" />
+      Xóa tài liệu
+    </button>
+  )
+  const deleteDialog = deleteOpen && (
+    <DeleteDocumentDialog
+      documentId={documentId}
+      filename={document.original_filename}
+      onCancel={closeDelete}
+      onDeleted={returnAfterDelete}
+    />
+  )
   if (review) {
     return (
-      <InvoiceReviewLayout
-        approval={pathname.startsWith('/approvals/')}
-        document={document}
-        extraction={extraction}
-        extractionError={extractionError}
-        invoice={invoice}
-        items={items}
-        onItemChange={handleItemChange}
-        onAddItem={handleAddItem}
-        onRemoveItem={handleRemoveItem}
-        returnTo={returnTo}
-        saving={saving}
-        error={error}
-        notice={notice}
-        imageError={imageError}
-        onImageError={handleImageError}
-        onImageLoad={handleImageLoad}
-        onFieldChange={handleFieldChange}
-        onSave={handleSave}
-      />
+      <>
+        {deleteDialog}
+        <InvoiceReviewLayout
+          deleteButton={deleteButton}
+          approval={pathname.startsWith('/approvals/')}
+          document={document}
+          extraction={extraction}
+          extractionError={extractionError}
+          invoice={invoice}
+          items={items}
+          onItemChange={handleItemChange}
+          onAddItem={handleAddItem}
+          onRemoveItem={handleRemoveItem}
+          returnTo={returnTo}
+          saving={saving}
+          error={error}
+          notice={notice}
+          imageError={imageError}
+          onImageError={handleImageError}
+          onImageLoad={handleImageLoad}
+          onFieldChange={handleFieldChange}
+          onSave={handleSave}
+        />
+      </>
     )
   }
   return (
@@ -1200,50 +1262,10 @@ export default function DocumentDetailPage() {
       <div className="detail-hero mt-4">
         <PageHeader
           title="Chi tiết tài liệu"
-          action={
-            <button
-              type="button"
-              onClick={requestDelete}
-              disabled={deleting || retrying}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Trash2 size={18} aria-hidden="true" />
-              Xóa tài liệu
-            </button>
-          }
+          action={deleteButton}
         />
       </div>
-      <dialog
-        ref={deleteDialogRef}
-        aria-labelledby={deleteTitleId}
-        aria-describedby={deleteDescriptionId}
-        onCancel={cancelDelete}
-        onClick={handleDeleteBackdrop}
-        className="m-auto w-[calc(100%_-_32px)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-2xl backdrop:bg-slate-900/45 backdrop:backdrop-blur-sm"
-      >
-        <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600">
-          <Trash2 size={24} aria-hidden="true" />
-        </div>
-        <h2 id={deleteTitleId} className="text-lg font-semibold">Xóa tài liệu?</h2>
-        <p id={deleteDescriptionId} className="mt-2 text-sm leading-6 text-slate-500">
-          Bạn có chắc muốn xóa tài liệu{' '}
-          <span className="break-all font-semibold text-slate-800">“{document.original_filename}”</span>?
-        </p>
-        {deleteError && (
-          <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{deleteError}</p>
-        )}
-        <div className="mt-6 flex justify-end gap-3">
-          <button type="button" autoFocus onClick={cancelDelete} disabled={deleting}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-            Hủy
-          </button>
-          <button type="button" onClick={handleDelete} disabled={deleting}
-            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60">
-            {deleting ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}
-            {deleting ? 'Đang xóa…' : 'Xóa tài liệu'}
-          </button>
-        </div>
-      </dialog>
+      {deleteDialog}
       <header className="my-5 flex flex-wrap items-center gap-3 pr-0!">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
           <FileText size={20} aria-hidden="true" />

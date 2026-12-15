@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Eye, RotateCcw, Search } from 'lucide-react'
+import { Eye, RotateCcw, Search, Trash2 } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import TablePagination from '../components/ui/TablePagination'
 import DocumentsTable from '../components/documents/DocumentsTable'
@@ -9,6 +9,7 @@ import VendorFilter from '../components/documents/VendorFilter'
 import { getDocumentsByStates } from '../api/documents'
 import { getInvoicesByStates } from '../api/invoices'
 import { getReviewTasks } from '../api/reviewTasks'
+import { DeleteDocumentDialog } from './DocumentDetailPage'
 import UploadPage from './UploadPage'
 import { useDocumentStatusRefresh } from '../context/DocumentStatusContext'
 
@@ -35,6 +36,7 @@ function formatReviewReason(reason) {
   const messages = {
     FIELD_ABSENT: 'Trích xuất thiếu trường dữ liệu',
     QUANTITY_INFERRED: 'Kiểm tra lại số lượng của mặt hàng',
+    VENDOR_NAME_SIMILAR: 'Kiểm tra lại tên nhà cung cấp',
   }
   const parts = []
   for (const part of reason.split(';')) {
@@ -142,6 +144,7 @@ function ServerWorkspace({ kind }) {
       })
     }
   }, [kind, persistQuery, queryStorageKey, query])
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -205,7 +208,7 @@ function ServerWorkspace({ kind }) {
       .then((data) => {
         if (!controller.signal.aborted) {
           const lastPage = Math.max(1, Math.ceil(data.total / query.page_size))
-          if (!review && query.page > lastPage) {
+          if (query.page > lastPage) {
             console.info('[Workspace] Returning to last available page', {
               lastPage,
             })
@@ -251,8 +254,23 @@ function ServerWorkspace({ kind }) {
     console.info('[Workspace] Changing rows per page', { kind, pageSize })
     setQuery((current) => ({ ...current, page: 1, page_size: pageSize }))
   }
+  /** Selects the original document for confirmation without opening the review page. */
+  function requestReviewDelete(event) {
+    const { documentId, filename } = event.currentTarget.dataset
+    if (!documentId) return
+    console.info('[Workspace] Requesting review document deletion', { documentId })
+    setDeleteTarget({ documentId, filename })
+  }
+
+  /** Keeps the queue unchanged when deletion is cancelled. */
+  function cancelReviewDelete() {
+    console.debug('[Workspace] Review document deletion cancelled')
+    setDeleteTarget(null)
+  }
+
   /** Reloads the active filter after deletion; the response determines the last valid page. */
   function handleDocumentDeleted() {
+    setDeleteTarget(null)
     console.info('[Workspace] Refreshing documents after deletion', {
       kind,
       page: query.page,
@@ -474,7 +492,7 @@ function ServerWorkspace({ kind }) {
           <h2 className="mb-4 text-sm font-semibold">{titles[kind]}</h2>
           {filterChips}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] table-fixed text-left text-xs">
+            <table className="w-full min-w-[800px] table-fixed text-left text-xs">
               <colgroup>
                 <col style={{ width: '28%' }} />
                 <col style={{ width: '22%' }} />
@@ -487,7 +505,7 @@ function ServerWorkspace({ kind }) {
                   <th className="p-3">Tài liệu</th>
                   <th className="p-3">{vendorFilter}</th>
                   <th className="p-3">Lý do</th>
-                  <th className="p-3">Thời gian</th>
+                  <th className="p-3">Thời gian tải lên</th>
                   <th className="p-3">Thao tác</th>
                 </tr>
               </thead>
@@ -547,7 +565,7 @@ function ServerWorkspace({ kind }) {
                           })
                         : '—'}
                     </td>
-                    <td className="p-3">
+                    <td className="whitespace-nowrap p-3">
                       {task.document_id ? (
                         <Link
                           to={'/approvals/' + task.document_id}
@@ -572,6 +590,18 @@ function ServerWorkspace({ kind }) {
                           <Eye size={16} aria-hidden="true" />
                         </button>
                       )}
+                      <button
+                        type="button"
+                        title="Xóa tài liệu"
+                        aria-label={'Xóa tài liệu: ' + task.document_filename}
+                        data-document-id={task.document_id}
+                        data-filename={task.document_filename}
+                        disabled={!task.document_id || !!deleteTarget}
+                        onClick={requestReviewDelete}
+                        className="ml-2 inline-flex size-8 items-center justify-center rounded-md border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -584,6 +614,14 @@ function ServerWorkspace({ kind }) {
             </p>
           )}
           {pagination}
+          {deleteTarget && (
+            <DeleteDocumentDialog
+              documentId={deleteTarget.documentId}
+              filename={deleteTarget.filename}
+              onCancel={cancelReviewDelete}
+              onDeleted={handleDocumentDeleted}
+            />
+          )}
         </section>
       ) : (
         <DocumentsTable
