@@ -45,6 +45,28 @@ const itemFields = [
   { name: 'line_total', label: 'Thành tiền', numeric: true, required: true },
 ]
 
+/** Displays ISO dates in Vietnamese order while keeping unrecognized OCR text editable. */
+function displayInvoiceDate(value) {
+  console.debug('[DocumentDetail] Formatting invoice date')
+  const date = value?.trim() ?? ''
+  const formatted = date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')
+  console.debug('[DocumentDetail] Invoice date ready for display')
+  return formatted
+}
+
+/** Returns an ISO calendar date for the API, or null for missing or impossible dates. */
+function prepareInvoiceDate(value) {
+  console.debug('[DocumentDetail] Validating invoice date')
+  const iso = value.trim().replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(Date.parse(iso)) ||
+      new Date(iso).toISOString().slice(0, 10) !== iso) {
+    console.warn('[DocumentDetail] Invalid invoice date')
+    return null
+  }
+  console.debug('[DocumentDetail] Invoice date ready for submission')
+  return iso
+}
+
 /** Converts reviewed items to API values and rejects missing totals or invalid, zero numbers. */
 function prepareInvoiceItems(items) {
   console.debug('[DocumentDetail] Validating reviewed items', { count: items.length })
@@ -915,7 +937,7 @@ export default function DocumentDetailPage() {
         setInvoice({
           sellerName: ai.value.seller_name ?? '',
           sellerAddress: ai.value.seller_address ?? '',
-          invoiceDate: ai.value.invoice_date ?? '',
+          invoiceDate: displayInvoiceDate(ai.value.invoice_date),
           totalAmount: String(ai.value.total_amount ?? ''),
         })
         console.info('[DocumentDetail] Invoice fields loaded from extraction')
@@ -1023,6 +1045,11 @@ export default function DocumentDetailPage() {
     console.info('[DocumentDetail] Submitting invoice review for backend validation')
     setError('')
     setNotice('')
+    const invoiceDate = prepareInvoiceDate(invoice.invoiceDate)
+    if (!invoiceDate) {
+      setError('Vui lòng nhập ngày hóa đơn hợp lệ theo định dạng dd/MM/yyyy.')
+      return
+    }
     let reviewedItems
     try {
       reviewedItems = prepareInvoiceItems(items)
@@ -1036,7 +1063,7 @@ export default function DocumentDetailPage() {
       version: extraction.version,
       items: reviewedItems,
       sellerName: invoice.sellerName.trim(),
-      invoiceDate: invoice.invoiceDate,
+      invoiceDate,
       totalAmount: amount,
     }
     body.sellerAddress = invoice.sellerAddress.trim() || null
@@ -1052,7 +1079,7 @@ export default function DocumentDetailPage() {
       setInvoice({
         sellerName: data.invoice.seller_name || '',
         sellerAddress: data.invoice.seller_address || '',
-        invoiceDate: data.invoice.invoice_date || '',
+        invoiceDate: displayInvoiceDate(data.invoice.invoice_date),
         totalAmount: String(data.invoice.total_amount ?? ''),
       })
       setNotice(
@@ -1326,7 +1353,7 @@ export default function DocumentDetailPage() {
             {extractionError && <p role="status" className="mb-4 text-xs leading-5 text-slate-500">{extractionError}</p>}
             <dl className="grid grid-cols-2 gap-4 text-xs">
               <div className="min-w-0"><dt className="mb-2 text-slate-500">Nhà cung cấp</dt><dd className="min-h-5 break-words rounded bg-slate-100 px-2 py-1">{extraction?.seller_name || '—'}</dd></div>
-              <div className="min-w-0"><dt className="mb-2 text-slate-500">Ngày hóa đơn</dt><dd className="min-h-5 break-words rounded bg-slate-100 px-2 py-1">{extraction?.invoice_date || '—'}</dd></div>
+              <div className="min-w-0"><dt className="mb-2 text-slate-500">Ngày hóa đơn</dt><dd className="min-h-5 break-words rounded bg-slate-100 px-2 py-1">{displayInvoiceDate(extraction?.invoice_date) || '—'}</dd></div>
               <div className="min-w-0"><dt className="mb-2 text-slate-500">Địa chỉ nhà cung cấp</dt><dd title={extraction?.seller_address || undefined} className="min-h-5 truncate rounded bg-slate-100 px-2 py-1">{extraction?.seller_address || '—'}</dd></div>
               <div className="min-w-0"><dt className="mb-2 text-slate-500">Tổng tiền</dt><dd className="min-h-5 break-words rounded bg-slate-100 px-2 py-1">{extraction?.total_amount ?? '—'}</dd></div>
             </dl>
