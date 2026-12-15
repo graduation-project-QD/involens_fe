@@ -10,18 +10,22 @@ import { useNotifications } from '../../context/DocumentStatusContext'
 const groupPresentation = {
   SUCCESS: {
     label: 'Trích xuất thành công',
+    outcome: 'đã trích xuất thành công',
     icon: CircleCheck,
     color: 'bg-emerald-100 text-emerald-700',
     path: '/invoices',
   },
   REVIEW_REQUIRED: {
     label: 'Hóa đơn cần kiểm tra',
+    outcome: 'cần duyệt',
     icon: Clock3,
     color: 'bg-amber-50 text-amber-700',
     path: '/approvals',
   },
   FAILURE: {
     label: 'Lỗi xử lý hoặc tải file',
+    outcome: 'gặp lỗi khi tải lên hoặc xử lý',
+    detailPath: '/documents',
     icon: CircleAlert,
     color: 'bg-red-50 text-red-700',
     path: '/errors',
@@ -40,7 +44,7 @@ function describeTime(value) {
   return `${Math.floor(minutes / 1440)} ngày trước`
 }
 
-/** Shows uploader notifications on demand and marks groups read before opening their workspace. */
+/** Shows file outcomes and legacy groups, marking the selected notification read before navigation. */
 export default function NotificationBell({ mobile = false, onNavigate }) {
   console.debug('[Notifications] Rendering bell', { mobile })
   const { unreadCount, notificationRevision, refreshSummary } =
@@ -192,7 +196,7 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
     setOpen(!open)
   }
 
-  /** Marks only the selected group, or explicitly all groups, then synchronizes unread totals. */
+  /** Marks one or all notifications read and opens the linked document or its fallback list. */
   async function readGroups(item) {
     if (operation.current) return
     console.info('[Notifications] Reading groups', { all: !item })
@@ -203,15 +207,25 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
       if (!item || !item.read) await markNotificationsRead(item?.id)
       void refreshSummary()
       if (item) {
-        const destination = groupPresentation[item.type].path
-        try {
-          sessionStorage.removeItem(
-            'involens:workspace-query:' + destination.slice(1),
-          )
-        } catch {
-          console.warn(
-            '[Notifications] Could not clear saved destination filters',
-          )
+        const { path, detailPath = path } = groupPresentation[item.type]
+        const documentId = item.count === 1 && item.documentId
+        const destination = documentId
+          ? detailPath + '/' + encodeURIComponent(documentId)
+          : path
+        console.debug('[Notifications] Opening notification', {
+          type: item.type,
+          hasDocument: Boolean(documentId),
+        })
+        if (!documentId) {
+          try {
+            sessionStorage.removeItem(
+              'involens:workspace-query:' + path.slice(1),
+            )
+          } catch {
+            console.warn(
+              '[Notifications] Could not clear saved destination filters',
+            )
+          }
         }
         setOpen(false)
         navigate(destination)
@@ -247,7 +261,7 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
         ref={trigger}
         type="button"
         onClick={togglePopup}
-        aria-label={`Thông báo, ${unreadCount} nhóm chưa đọc`}
+        aria-label={`Thông báo, ${unreadCount} thông báo chưa đọc`}
         aria-expanded={open}
         aria-controls={panelId}
         className="relative flex size-9 items-center justify-center rounded-full border border-white/15 bg-black/20 text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
@@ -335,9 +349,11 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
                     {section.items.map((item) => {
                       const {
                         label,
+                        outcome,
                         icon: Icon,
                         color,
                       } = groupPresentation[item.type]
+                      const filename = item.count === 1 && item.filename?.trim()
                       return (
                         <button
                           key={item.id}
@@ -352,11 +368,18 @@ export default function NotificationBell({ mobile = false, onNavigate }) {
                             <Icon size={18} aria-hidden="true" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-semibold">
-                              {label}
+                            <span className="block text-sm font-semibold wrap-anywhere">
+                              {filename ? (
+                                <>
+                                  <bdi>{filename}</bdi> {outcome}
+                                </>
+                              ) : (
+                                label
+                              )}
                             </span>
                             <span className="mt-0.5 block text-xs text-slate-500">
-                              {item.count} file · {describeTime(item.updatedAt)}
+                              {!filename && `${item.count} file · `}
+                              {describeTime(item.updatedAt)}
                             </span>
                           </span>
                           {!item.read && (
