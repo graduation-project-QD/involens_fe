@@ -212,7 +212,7 @@ function TableStatusFilter({ options, selected, allLabel, onChange }) {
   )
 }
 
-/** Displays server documents with confirmed deletion and optional AI retry actions that refresh the parent list. */
+/** Shows invoice dates for extracted invoices and upload times for other document lists. */
 export default function DocumentsTable({
   documents = [],
   title = 'Tài liệu gần đây',
@@ -229,6 +229,9 @@ export default function DocumentsTable({
   allowSelection = false,
   footer = null,
 }) {
+  console.debug('[DocumentsTable] Rendering list with date field', {
+    field: invoices ? 'invoice_date' : 'uploaded_at',
+  })
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const selectionStorageKey = 'involens:document-selection:' + pathname
@@ -682,7 +685,9 @@ export default function DocumentsTable({
               {invoices && (
                 <th className="p-3">{vendorFilter || 'Nhà cung cấp'}</th>
               )}
-              <th className="p-3">Thời gian tải lên</th>
+              <th className="p-3">
+                {invoices ? 'Ngày hóa đơn' : 'Thời gian tải lên'}
+              </th>
               <th className="p-3">
                 <div className="flex items-center gap-2">
                   {statusFilter ? (
@@ -767,11 +772,15 @@ export default function DocumentsTable({
                     </td>
                   )}
                   <td className="p-3">
-                    {document.uploaded_at
-                      ? new Date(document.uploaded_at).toLocaleString('vi-VN', {
-                          timeZone: 'Asia/Ho_Chi_Minh',
-                        })
-                      : '—'}
+                    {invoices
+                      ? document.invoice_date
+                          ?.trim()
+                          .replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') || '—'
+                      : document.uploaded_at
+                        ? new Date(document.uploaded_at).toLocaleString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                          })
+                        : '—'}
                   </td>
                   <td className="p-3">
                     <StatusBadge status={document.current_state} />
