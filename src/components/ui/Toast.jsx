@@ -9,7 +9,7 @@ export default function Toast({ title, children, error = false, onDismiss, dismi
   return (
     <div
       role={error ? 'alert' : 'status'}
-      className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex w-fit max-w-[min(32rem,calc(100vw-2rem))] items-center gap-3 rounded-xl border-l-4 px-4 py-3 shadow-lg ${colors}`}
+      className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 flex w-fit max-w-[min(32rem,calc(100vw-2rem))] items-center gap-3 rounded-xl border-l-4 px-4 py-3 shadow-lg ${colors}`}
     >
       <span className={`shrink-0 rounded-full p-1.5 text-white ${error ? 'bg-red-600' : 'bg-green-600'}`}>
         <Icon size={18} strokeWidth={3} aria-hidden="true" />
