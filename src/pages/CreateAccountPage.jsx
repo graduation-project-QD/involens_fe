@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, CircleCheck, X } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
+import Toast from '../components/ui/Toast'
 import { Link, Navigate } from 'react-router-dom'
 import { createAccount } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
@@ -103,21 +104,9 @@ export default function CreateAccountPage() {
         }
       />
       {notice && (
-        <div
-          role="status"
-          className="fixed right-4 top-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 shadow-lg"
-        >
-          <CircleCheck size={20} className="shrink-0" aria-hidden="true" />
-          <p className="min-w-0 break-words">{notice}</p>
-          <button
-            type="button"
-            onClick={dismissNotice}
-            aria-label="Đóng thông báo"
-            className="shrink-0 rounded p-1 hover:bg-emerald-100"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+        <Toast title="Tạo tài khoản thành công" onDismiss={dismissNotice}>
+          {notice}
+        </Toast>
       )}
       <form
         onSubmit={handleSubmit}

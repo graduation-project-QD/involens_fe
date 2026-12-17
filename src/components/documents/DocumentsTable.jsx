@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import Toast from '../ui/Toast'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -522,13 +523,9 @@ export default function DocumentsTable({
     >
       <h2 className="mb-4 text-sm font-semibold">{title}</h2>
       {retryNotice > 0 && (
-        <div
-          role="status"
-          className="fixed right-4 top-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 shadow-lg"
-        >
-          <Check size={20} aria-hidden="true" />
-          Đã gửi trích xuất lại
-        </div>
+        <Toast title="Đã gửi yêu cầu" onDismiss={() => setRetryNotice(0)}>
+          Đã gửi yêu cầu trích xuất lại tài liệu.
+        </Toast>
       )}
       {retryError && (
         <p

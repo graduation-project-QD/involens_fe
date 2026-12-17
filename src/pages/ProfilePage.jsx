@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, CircleAlert, KeyRound, Mail, Save, UserRound, X } from 'lucide-react'
+import { CalendarDays, KeyRound, Mail, Save, UserRound } from 'lucide-react'
+import Toast from '../components/ui/Toast'
 import { getMe, updateProfile } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
 import Button from '../components/ui/Button'
@@ -142,13 +143,9 @@ export default function ProfilePage() {
         </p>
       )}
       {error && (
-        <div role="alert" className="fixed right-4 top-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-lg">
-          <CircleAlert size={20} className="shrink-0" aria-hidden="true" />
-          <p className="min-w-0 break-words">{error}</p>
-          <button type="button" onClick={dismissError} aria-label="Đóng thông báo" className="shrink-0 rounded p-1 hover:bg-red-100">
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+        <Toast error title="Đã xảy ra lỗi" onDismiss={dismissError}>
+          {error}
+        </Toast>
       )}
       {notice && <p role="status" className="mb-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">

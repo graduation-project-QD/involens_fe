@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Menu, X } from 'lucide-react'
+import { Menu } from 'lucide-react'
+import Toast from '../components/ui/Toast'
 import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from '../components/navigation/Sidebar'
 import {
@@ -109,25 +110,15 @@ export default function DashboardLayout() {
     <DocumentStatusProvider liveDocuments={liveDocuments}>
       <div className="min-h-dvh bg-[linear-gradient(to_bottom,transparent,#f7f9fb),linear-gradient(to_right,#def5eb,#e2eaff)] bg-size-[100%_100vh] bg-no-repeat bg-[#f7f9fb]">
         {deletionNotice && (
-          <div
-            role="status"
-            className="fixed right-4 top-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 shadow-lg"
+          <Toast
+            title="Xóa thành công"
+            onDismiss={dismissDeletionNotice}
+            dismissLabel="Đóng thông báo xóa tài liệu"
           >
-            <Check size={20} className="shrink-0" aria-hidden="true" />
-            <p className="min-w-0 break-words">
-              {deletionNotice.count
-                ? `Đã xóa thành công ${deletionNotice.count} tài liệu`
-                : `Đã xóa thành công “${deletionNotice.filename}”`}
-            </p>
-            <button
-              type="button"
-              onClick={dismissDeletionNotice}
-              aria-label="Đóng thông báo xóa tài liệu"
-              className="shrink-0 rounded-md p-1 text-emerald-700 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
+            {deletionNotice.count
+              ? `Đã xóa thành công ${deletionNotice.count} tài liệu.`
+              : `Đã xóa thành công “${deletionNotice.filename}”.`}
+          </Toast>
         )}
         <div className="fixed inset-y-0 left-0 z-30 hidden md:block">
           <Sidebar />

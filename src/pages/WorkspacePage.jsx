@@ -435,7 +435,7 @@ function ServerWorkspace({ kind }) {
           aria-label="Tìm tên tài liệu"
           placeholder={
             kind === 'documents' || review
-              ? 'Tìm theo tên file hoặc họ tên người tải...'
+              ? 'Tìm theo tên file...'
               : kind === 'invoices'
                 ? 'Tìm theo tên file, họ tên người tải hoặc tên nhà cung cấp...'
                 : 'Tìm tên tài liệu...'
