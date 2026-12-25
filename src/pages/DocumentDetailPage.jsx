@@ -448,6 +448,122 @@ function InvoiceReviewField({ field, value, onChange, hasWarning }) {
   )
 }
 
+const reviewCardClass = 'detail-card min-w-0 rounded-xl border border-slate-200 bg-white p-5'
+
+/** Displays one review file with its own image controls or an embedded PDF. */
+function ReviewPreview({ document, title, status, approval, imageError, onImageLoad, onImageError }) {
+  console.debug('[InvoiceReview] Rendering file preview', { documentId: document.id, status, imageError })
+  return (
+    <section className={reviewCardClass}>
+      <DetailSectionHeader title={title}>
+        {status === 'EXTRACT_SUCCESS' ? (
+          <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-700">Đã duyệt</span>
+        ) : status && <StatusBadge status={status} />}
+      </DetailSectionHeader>
+      {!document.file_url ? (
+        <div
+          role="status"
+          className="detail-file-placeholder flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-6 text-center text-xs text-slate-500"
+        >
+          <FileText
+            size={28}
+            className="text-slate-400"
+            aria-hidden="true"
+          />
+          <p>Tài liệu chưa có URL tệp hóa đơn.</p>
+        </div>
+      ) : document.mime_type === 'application/pdf' ? (
+        <iframe
+          src={document.file_url}
+          title={title + ' PDF: ' + document.original_filename}
+          className={'block min-h-[300px] w-full rounded-xl border border-slate-200 ' + (approval ? 'h-[65vh]' : 'h-[90vh]')}
+        />
+      ) : imageError ? (
+        <p
+          role="alert"
+          className="rounded-xl bg-red-50 p-6 text-sm text-red-600"
+        >
+          Không thể tải ảnh hóa đơn.
+        </p>
+      ) : (
+        <ZoomableInvoiceImage
+          key={document.file_url}
+          src={document.file_url}
+          alt={title + ': ' + document.original_filename}
+          onLoad={onImageLoad}
+          onError={onImageError}
+          viewportClassName={approval ? 'h-[75vh]' : 'h-[90vh]'}
+        />
+      )}
+    </section>
+  )
+}
+
+/** Loads the approved file separately so errors never reset the editable invoice. */
+function DuplicatePreview({ documentId }) {
+  const [document, setDocument] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const title = 'Hóa đơn nghi trùng'
+
+  /** Fetches comparison metadata and cancels stale requests on task changes. */
+  useEffect(() => {
+    if (!documentId) {
+      console.warn('[InvoiceReview] Missing comparison document ID')
+      return
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    console.info('[InvoiceReview] Loading comparison document', { documentId })
+    getDocument(documentId, signal)
+      .then((metadata) => {
+        if (signal.aborted) return
+        setDocument(metadata)
+        console.info('[InvoiceReview] Comparison document loaded', { documentId })
+      })
+      .catch(() => {
+        if (signal.aborted) return
+        console.warn('[InvoiceReview] Comparison document unavailable', { documentId })
+        setFailed(true)
+      })
+    return () => controller.abort()
+  }, [documentId])
+
+  /** Records successful loading without exposing the file URL. */
+  function handleLoad() {
+    console.debug('[InvoiceReview] Comparison image loaded', { documentId })
+  }
+
+  /** Shows an inline error only in the comparison panel. */
+  function handleError() {
+    console.warn('[InvoiceReview] Comparison image failed', { documentId })
+    setFailed(true)
+  }
+
+  if (document) {
+    return (
+      <ReviewPreview
+        document={document}
+        title={title}
+        status={document.current_state}
+        approval
+        imageError={failed}
+        onImageLoad={handleLoad}
+        onImageError={handleError}
+      />
+    )
+  }
+  return (
+    <section className={reviewCardClass}>
+      <DetailSectionHeader title={title} />
+      {failed || !documentId ? (
+        <p role="alert" className="text-sm text-red-600">Không thể tải hóa đơn nghi trùng.</p>
+      ) : (
+        <p role="status" className="text-sm text-slate-500">Đang tải hóa đơn nghi trùng…</p>
+      )}
+    </section>
+  )
+}
+
 /** Arranges source files, AI results and editable invoice fields for checking and confirmation. */
 function InvoiceReviewLayout({
   approval = false,
@@ -475,7 +591,8 @@ function InvoiceReviewLayout({
     warningCount: extraction?.warnings?.length ?? 0,
     itemCount: extraction?.items?.length ?? 0,
   })
-  const cardClass = 'detail-card min-w-0 rounded-xl border border-slate-200 bg-white p-5'
+  const duplicate = approval ? extraction?.duplicate_invoice : null
+  const comparing = duplicate != null
   const generalWarnings = document.current_state === 'EXTRACT_SUCCESS'
     ? []
     : extraction?.warnings ?? []
@@ -487,6 +604,7 @@ function InvoiceReviewLayout({
   }
   console.debug('[InvoiceReview] Mapped warning targets to review inputs', {
     targetCount: warningTargets.size,
+    comparing,
   })
   return (
     <div className={'document-surface invoice-review-surface space-y-5' + (approval ? ' approval-review-surface' : '')}>
@@ -503,7 +621,15 @@ function InvoiceReviewLayout({
           <StatusBadge status={document.current_state} />
         </div>
       </header>
-      {approval && document.current_state === 'REVIEW_REQUIRED' && extraction && (
+      {comparing ? (
+        <div role="status" className="approval-ready-banner">
+          <AlertCircle size={24} aria-hidden="true" />
+          <div>
+            <p className="font-bold">Hóa đơn có khả năng trùng lặp</p>
+            <p className="mt-1 text-sm">Vui lòng đối chiếu hóa đơn hiện tại với hóa đơn đã duyệt trước khi phê duyệt.</p>
+          </div>
+        </div>
+      ) : approval && document.current_state === 'REVIEW_REQUIRED' && extraction && (
         <div role="status" className="approval-ready-banner">
           <Info size={24} aria-hidden="true" />
           <div>
@@ -523,48 +649,24 @@ function InvoiceReviewLayout({
           </p>
         </div>
       )}
-      <div className="invoice-review-grid grid items-start gap-5 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+      <div className={'invoice-review-grid grid items-start gap-5 ' + (comparing ? 'grid-cols-1' : 'md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]')}>
         <div className={approval ? 'min-w-0 space-y-5' : 'contents'}>
-          <section className={cardClass}>
-            <DetailSectionHeader title="Hóa đơn gốc" />
-            {!document.file_url ? (
-              <div
-                role="status"
-                className="detail-file-placeholder flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-6 text-center text-xs text-slate-500"
-              >
-                <FileText
-                  size={28}
-                  className="text-slate-400"
-                  aria-hidden="true"
-                />
-                <p>Tài liệu chưa có URL tệp hóa đơn.</p>
-              </div>
-            ) : document.mime_type === 'application/pdf' ? (
-              <iframe
-                src={document.file_url}
-                title={'Hóa đơn PDF: ' + document.original_filename}
-                className={'block min-h-[300px] w-full rounded-xl border border-slate-200 ' + (approval ? 'h-[65vh]' : 'h-[90vh]')}
-              />
-            ) : imageError ? (
-              <p
-                role="alert"
-                className="rounded-xl bg-red-50 p-6 text-sm text-red-600"
-              >
-                Không thể tải ảnh hóa đơn.
-              </p>
-            ) : (
-              <ZoomableInvoiceImage
-                key={document.file_url}
-                src={document.file_url}
-                alt={'Hóa đơn gốc: ' + document.original_filename}
-                onLoad={onImageLoad}
-                onError={onImageError}
-                viewportClassName={approval ? 'h-[75vh]' : 'h-[90vh]'}
-              />
+          <div className={comparing ? 'grid gap-5 md:grid-cols-2' : approval ? 'grid grid-cols-1' : 'contents'}>
+            <ReviewPreview
+              document={document}
+              title={comparing ? 'Hóa đơn hiện tại' : 'Hóa đơn gốc'}
+              status={comparing ? document.current_state : null}
+              approval={approval}
+              imageError={imageError}
+              onImageLoad={onImageLoad}
+              onImageError={onImageError}
+            />
+            {comparing && (
+              <DuplicatePreview key={duplicate.document_id} documentId={duplicate.document_id} />
             )}
-          </section>
+          </div>
           {approval && (
-            <section className={cardClass}>
+            <section className={reviewCardClass}>
               <DetailSectionHeader title="Thông tin tệp" />
               <dl className="review-file-metadata grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs [&>dt]:text-slate-500 [&>dd]:break-words">
                 <dt>Document ID</dt>
@@ -584,7 +686,7 @@ function InvoiceReviewLayout({
           )}
         </div>
         <div className={approval ? 'min-w-0 space-y-5' : 'contents'}>
-          <section className={cardClass + (approval ? '' : ' order-first md:col-span-2')}>
+          <section className={reviewCardClass + (approval ? '' : ' order-first md:col-span-2')}>
             <DetailSectionHeader title="Kết quả trích xuất" />
             {extractionError && (
               <p role="status" className="text-sm text-slate-500">
@@ -629,7 +731,7 @@ function InvoiceReviewLayout({
               </>
             )}
           </section>
-          <form noValidate onSubmit={onSave} className={cardClass + ' space-y-4'}>
+          <form noValidate onSubmit={onSave} className={reviewCardClass + ' space-y-4'}>
             <DetailSectionHeader title="Dữ liệu hóa đơn">
               {approval && extraction?.human_review_required && (
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-600">
@@ -776,6 +878,48 @@ function InvoiceReviewLayout({
   )
 }
 
+/** Shows the matching invoice and waits for an explicit decision before resubmission. */
+function DuplicateConfirmation({ duplicate, onCancel, onConfirm }) {
+  const dialog = useRef(null)
+  const titleId = useId()
+
+  /** Opens the modal with focus on the action that preserves the draft. */
+  useEffect(() => {
+    console.debug('[InvoiceReview] Opening duplicate confirmation')
+    dialog.current.showModal()
+    console.debug('[InvoiceReview] Duplicate confirmation opened')
+  }, [])
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={onCancel}
+      className="m-auto w-[calc(100%_-_32px)] max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-2xl backdrop:bg-slate-900/45"
+    >
+      <div className="flex items-center gap-3 text-amber-800">
+        <AlertCircle className="shrink-0" aria-hidden="true" />
+        <h2 id={titleId} className="text-lg font-semibold">Hóa đơn có khả năng trùng lặp</h2>
+      </div>
+      <p className="mt-4 text-sm">Hóa đơn này có thông tin trùng với một hóa đơn đã được duyệt.</p>
+      <dl className="my-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-amber-50 p-4 text-sm [&>dd]:break-words [&>dd]:font-medium">
+        <dt>Người bán</dt><dd>{duplicate.seller_name || '—'}</dd>
+        <dt>Số hóa đơn</dt><dd>{duplicate.invoice_number || '—'}</dd>
+        <dt>Ngày hóa đơn</dt><dd>{duplicate.invoice_date || '—'}</dd>
+        <dt>Tổng tiền</dt><dd>{duplicate.total_amount?.toLocaleString('vi-VN') ?? '—'} {duplicate.currency}</dd>
+      </dl>
+      <p className="text-sm">Bạn có xác nhận đây là hai giao dịch khác nhau và muốn lưu cả hai hóa đơn không?</p>
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
+        <button type="button" autoFocus onClick={onCancel}
+          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold hover:bg-slate-50">
+          Quay lại chỉnh sửa
+        </button>
+        <Button onClick={onConfirm}>Xác nhận không trùng và lưu</Button>
+      </div>
+    </dialog>
+  )
+}
+
 /** Confirms removal of the original document and refreshes shared totals on success. */
 export function DeleteDocumentDialog({ documentId, filename, onCancel, onDeleted }) {
   const [deleting, setDeleting] = useState(false)
@@ -886,6 +1030,7 @@ export default function DocumentDetailPage() {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [pendingReview, setPendingReview] = useState(null)
   const [error, setError] = useState('')
   const [extractionError, setExtractionError] = useState('')
   const [notice, setNotice] = useState('')
@@ -952,6 +1097,7 @@ export default function DocumentDetailPage() {
     setError('')
     setExtractionError('')
     if (!background) {
+      setPendingReview(null)
       setDocument(null)
       setExtraction(null)
       setInvoice(emptyInvoice)
@@ -1078,39 +1224,75 @@ export default function DocumentDetailPage() {
     setError('')
     setNotice('')
   }
-  /** Submits invoice edits for backend validation and reflects the confirmed transaction. */
-  async function handleSave(event) {
+  /** Validates the draft and sends a versioned patch without implicitly confirming duplicates. */
+  function handleSave(event) {
     event.preventDefault()
-    if (saving || !extraction) return
+    if (saving || !extraction || pendingReview) return
     console.info('[DocumentDetail] Submitting invoice review for backend validation')
     setError('')
     setNotice('')
-    const invoiceDate = prepareInvoiceDate(invoice.invoiceDate)
-    if (!invoiceDate) {
-      setError('Vui lòng nhập ngày hóa đơn hợp lệ theo định dạng dd/MM/yyyy.')
-      return
+    const approval = pathname.startsWith('/approvals/')
+    const body = { version: extraction.version }
+    if (!approval || invoice.invoiceDate !== displayInvoiceDate(extraction.invoice_date)) {
+      body.invoiceDate = prepareInvoiceDate(invoice.invoiceDate)
+      if (!body.invoiceDate) {
+        console.warn('[DocumentDetail] Review date validation failed', { documentId })
+        setError('Vui lòng nhập ngày hóa đơn hợp lệ theo định dạng dd/MM/yyyy.')
+        return
+      }
     }
-    let reviewedItems
-    try {
-      reviewedItems = prepareInvoiceItems(items)
-    } catch (failure) {
-      console.warn('[DocumentDetail] Invoice item validation failed', { message: failure.message })
-      setError(failure.message)
-      return
+    if (!approval || invoice.sellerName !== (extraction.seller_name ?? '')) {
+      body.sellerName = invoice.sellerName.trim()
     }
-    const amount = Number(invoice.totalAmount)
-    const body = {
-      version: extraction.version,
-      items: reviewedItems,
-      sellerName: invoice.sellerName.trim(),
-      invoiceDate,
-      totalAmount: amount,
+    if (!approval || invoice.sellerAddress !== (extraction.seller_address ?? '')) {
+      body.sellerAddress = invoice.sellerAddress.trim() || null
     }
-    body.sellerAddress = invoice.sellerAddress.trim() || null
+    if (!approval || invoice.totalAmount !== String(extraction.total_amount ?? '')) {
+      body.totalAmount = Number(invoice.totalAmount)
+    }
+    const originalItems = extraction.items ?? []
+    const itemsChanged = items.length !== originalItems.length || items.some((item, index) =>
+      itemFields.some(({ name }) => String(item[name] ?? '') !== String(originalItems[index][name] ?? '')),
+    )
+    if (!approval || itemsChanged) {
+      try {
+        body.items = prepareInvoiceItems(items)
+      } catch (failure) {
+        console.warn('[DocumentDetail] Invoice item validation failed', { documentId })
+        setError(failure.message)
+        return
+      }
+    }
+    console.debug('[DocumentDetail] Review patch ready', { documentId, itemsChanged })
+    return submitReview(body)
+  }
+
+  /** Discards only the rejected payload, keeping edits and the latest comparison visible. */
+  function cancelDuplicate(event) {
+    event.preventDefault()
+    console.info('[DocumentDetail] Returning to invoice edits', { documentId })
+    setPendingReview(null)
+  }
+
+  /** Retries the rejected patch once with explicit confirmation for this document. */
+  function confirmDuplicate() {
+    if (saving || pendingReview?.documentId !== documentId) return
+    console.info('[DocumentDetail] Reviewer confirmed separate transactions', { documentId })
+    setPendingReview(null)
+    return submitReview({ ...pendingReview.body, confirmNotDuplicate: true })
+  }
+
+  /** Applies successful saves or holds the rejected patch while the reviewer compares invoices. */
+  async function submitReview(body) {
+    console.info('[DocumentDetail] Saving review', { documentId, confirmed: !!body.confirmNotDuplicate })
     setSaving(true)
     try {
       const data = await saveExtraction(documentId, body)
-      setExtraction(data.extraction_result)
+      if (loadedDocumentId.current !== documentId) return
+      setExtraction({
+        ...data.extraction_result,
+        version: data.invoice.version ?? data.extraction_result.version,
+      })
       setItems(data.extraction_result.items ?? [])
       setDocument((current) => ({
         ...current,
@@ -1123,12 +1305,24 @@ export default function DocumentDetailPage() {
         totalAmount: String(data.invoice.total_amount ?? ''),
       })
       setNotice(
-        'Đã lưu',
+        pathname.startsWith('/approvals/') ? 'Lưu hóa đơn thành công' : 'Đã lưu',
       )
       window.dispatchEvent(new Event('involens:documents-changed'))
       console.info('[DocumentDetail] Invoice review completed')
     } catch (failure) {
-      console.error('[DocumentDetail] Invoice review failed', { documentId, message: failure.message })
+      if (loadedDocumentId.current !== documentId) return
+      if (
+        pathname.startsWith('/approvals/') &&
+        failure.httpStatus === 409 &&
+        failure.code === 'POSSIBLE_DUPLICATE_INVOICE' &&
+        failure.duplicateInvoice
+      ) {
+        console.info('[DocumentDetail] Waiting for duplicate decision', { documentId })
+        setExtraction({ ...extraction, duplicate_invoice: failure.duplicateInvoice })
+        setPendingReview({ documentId, body })
+        return
+      }
+      console.error('[DocumentDetail] Invoice review failed', { documentId, code: failure.code })
       setError(failure.message)
     } finally {
       setSaving(false)
@@ -1226,6 +1420,13 @@ export default function DocumentDetailPage() {
     return (
       <>
         {deleteDialog}
+        {pendingReview?.documentId === documentId && (
+          <DuplicateConfirmation
+            duplicate={extraction.duplicate_invoice}
+            onCancel={cancelDuplicate}
+            onConfirm={confirmDuplicate}
+          />
+        )}
         <InvoiceReviewLayout
           deleteButton={deleteButton}
           approval={pathname.startsWith('/approvals/')}

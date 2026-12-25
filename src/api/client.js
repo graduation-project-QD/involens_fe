@@ -165,7 +165,7 @@ export async function getValidSession(
   return operation.promise
 }
 
-/** Sends an authenticated backend operation, returning JSON data or a file with download headers. */
+/** Returns API data and preserves the comparison invoice on duplicate review conflicts. */
 export async function request(
   path,
   {
@@ -292,6 +292,10 @@ export async function request(
       )
       error.code = result?.error?.code
       error.httpStatus = response.status
+      if (response.status === 409 && error.code === 'POSSIBLE_DUPLICATE_INVOICE') {
+        error.duplicateInvoice = result?.data?.duplicate_invoice
+        console.debug('[API] Invoice comparison received', { available: !!error.duplicateInvoice })
+      }
       throw error
     }
     console.info('[API] Operation completed', { method, path })
